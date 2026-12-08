@@ -1,0 +1,140 @@
+/* Giao diện trang quản trị — cùng ngôn ngữ thiết kế kiểu Airbnb với website khách. Chỉ áp dụng trong .adm */
+.adm{--accent:#0e76bc;--accent-hover:#0b619b;--ink:#222;--ink-2:#6a6a6a;--line:#ebebeb;--line-2:#dddddd;
+  background:#fff;color:var(--ink);min-height:100vh}
+.adm h1,.adm h2,.adm h3,.adm h4{font-family:var(--font-body);color:var(--ink);letter-spacing:-.01em}
+.adm h1{font-size:26px;font-weight:600}.adm h2{font-size:20px;font-weight:600}
+.adm .muted{color:var(--ink-2)}
+.adm .admin{background:#fff}
+
+/* thanh trên */
+.adm .admin-bar{height:80px;padding:0 40px;background:#fff;border-radius:0;box-shadow:none;border-bottom:1px solid var(--line);gap:32px}
+.adm .admin-bar .brand img{height:40px}
+.adm .admin-nav{gap:6px}
+.adm .admin-nav a{border:0;padding:10px 16px;border-radius:22px;font-weight:600;font-size:14px}
+.adm .admin-nav a:hover,.adm .admin-nav a.active{background:#f7f7f7;color:var(--ink)}
+.adm .admin-nav a.active{box-shadow:inset 0 0 0 1px var(--ink)}
+.adm .admin-main{width:min(1760px,100% - 80px);padding:32px 0 80px}
+.adm .admin-head h1{margin:0}
+.adm .linkbtn{color:var(--ink);text-decoration:underline;text-underline-offset:2px}
+.adm .linkbtn:hover{color:var(--accent)}
+
+/* nút */
+.adm .ui-button{border-radius:8px;min-height:48px;font-weight:600}
+.adm .ui-button--primary{background:var(--accent)}.adm .ui-button--primary:hover{background:var(--accent-hover)}
+.adm .ui-button--secondary{background:#fff;border-color:var(--ink);color:var(--ink)}
+.adm .ui-button--secondary:hover{background:#f7f7f7;border-color:var(--ink);color:var(--ink)}
+.adm .ui-button--ghost{color:var(--ink);text-decoration:underline}
+.adm .btn-sm{min-height:36px;padding:0 14px;border-radius:8px}
+
+/* ô nhập */
+.adm .card{border-radius:16px;border-color:var(--line-2)}
+.adm .card input,.adm .card textarea,.adm select,.adm .admin-search input{border-radius:8px;border-color:#b0b0b0}
+.adm .admin-search input{border-radius:24px;padding:0 18px}
+.adm .card input:focus,.adm .card textarea:focus,.adm select:focus,.adm .admin-search input:focus{outline:2px solid var(--ink);outline-offset:0;border-color:var(--ink)}
+.adm .card label{font-size:12px}
+
+/* tab dạng viên thuốc */
+.adm .tabs button{border-color:var(--line-2);color:var(--ink);min-height:40px;padding:0 16px}
+.adm .tabs button:hover{border-color:var(--ink)}
+.adm .tabs button.is-active{background:#f7f7f7;color:var(--ink);border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.adm .tabs button.is-active span{background:var(--ink);color:#fff}
+
+/* bảng */
+.adm .table-wrap{border-color:var(--line-2);border-radius:16px}
+.adm .table th{background:#fff;color:var(--ink-2);font-weight:600;border-bottom:1px solid var(--line-2);padding:14px 16px}
+.adm .table td{border-top:1px solid var(--line)}
+.adm .table tbody tr:first-child td{border-top:0}
+.adm .table tbody tr:hover td{background:#fafafa}
+.adm .table tr.is-new td{background:var(--color-accent-soft)}
+.adm .table select{border-radius:8px}
+
+/* thông báo */
+.adm .bell__btn{border-color:var(--line-2);color:var(--ink)}.adm .bell__btn:hover{background:#f7f7f7}
+.adm .bell__count{background:#ff385c}
+.adm .bell__panel{border-radius:16px;border-color:var(--line-2);box-shadow:0 8px 28px rgba(0,0,0,.18)}
+.adm .bell__item.is-unread{background:var(--color-accent-soft)}
+.adm .toast{background:var(--ink);border-radius:12px}
+
+/* hộp thoại + đăng nhập */
+.adm .modal{background:rgba(0,0,0,.5)}
+.adm .modal__box{box-shadow:0 8px 28px rgba(0,0,0,.28)}
+.adm .admin-login .card{box-shadow:0 6px 20px rgba(0,0,0,.12);padding:32px}
+
+@media (max-width:980px){.adm .admin-bar{padding:0 24px}.adm .admin-main{width:calc(100% - 48px)}}
+@media (max-width:760px){.adm .admin-bar{height:auto;padding:12px 16px}.adm .admin-main{width:calc(100% - 32px)}}
+
+/* Quản lý phòng dạng lịch (kiểu Airbnb multicalendar): cột ảnh phòng | lịch cuộn dọc | bảng bên phải */
+.adm .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.adm .rcal{display:grid;grid-template-columns:76px minmax(0,1fr);gap:0;align-items:start;height:calc(100vh - 150px);min-height:560px}
+.adm .rcal__rail{display:flex;flex-direction:column;align-items:center;gap:12px;height:100%;overflow:auto;padding:4px 0}
+.adm .rcal__thumb{position:relative;width:52px;height:52px;border-radius:10px;border:2px solid transparent;padding:0;background:none;cursor:pointer;flex:none;opacity:.8}
+.adm .rcal__thumb img{width:100%;height:100%;object-fit:cover;border-radius:8px}
+.adm .rcal__thumb:hover{opacity:1}
+.adm .rcal__thumb.is-active{border-color:var(--ink);opacity:1;padding:2px}
+.adm .rcal__thumb.is-off img{filter:grayscale(1)}
+.adm .rcal__badge{position:absolute;top:-4px;right:-4px;margin:0;width:12px;height:12px;border:2px solid #fff}
+.adm .rcal__add{width:44px;height:44px;border-radius:50%;border:1px solid var(--line-2);background:#fff;font-size:22px;cursor:pointer;flex:none}
+.adm .rcal__add:hover{background:#f7f7f7}
+.adm .rcal__body{display:grid;grid-template-columns:minmax(0,1fr) 380px;height:100%;min-height:0;border-left:1px solid var(--line)}
+.adm .rcal__cal{display:flex;flex-direction:column;min-height:0;padding:0 28px 0 32px}
+.adm .rcal__top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:6px 0 14px}
+.adm .rcal__title{position:relative;display:inline-flex;align-items:center;gap:10px;cursor:pointer;font-size:32px;font-weight:700;letter-spacing:-.02em}
+.adm .rcal__title select{position:absolute;inset:0;opacity:0;cursor:pointer;font-size:16px;width:100%}
+.adm .rcal__title-text{font-size:32px;line-height:1.1}
+.adm .rcal__legend{display:flex;gap:16px;font-size:13px;color:var(--ink-2);flex-wrap:wrap}
+.adm .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;flex:none}
+.adm .dot--pending{background:#b45309}.adm .dot--confirmed{background:#1d6fb8}.adm .dot--paid{background:#15803d}
+.adm .rcal__wds,.adm .rcal__grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:7px}
+.adm .rcal__wds{font-size:12px;color:var(--ink-2);text-align:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.adm .rcal__scroll{flex:1;min-height:0;overflow-y:auto;position:relative;padding-top:8px}
+.adm .rcal__month{margin-bottom:34px}
+.adm .rcal__month h3{font-size:28px;font-weight:700;margin:14px 0 18px;letter-spacing:-.02em}
+.adm .rcal__day{height:104px;border:1px solid var(--line-2);border-radius:14px;padding:10px 12px;display:flex;flex-direction:column;justify-content:space-between;background:#fff;text-align:left;font:inherit;color:inherit;min-width:0}
+.adm .rcal__n{font-weight:600;font-size:14px;width:26px;height:26px;display:inline-grid;place-items:center;border-radius:50%}
+.adm .rcal__price{font-size:13px;color:var(--ink-2)}
+.adm .rcal__day.is-past{background:#f7f7f7;color:#8a8a8a}
+.adm .rcal__day.is-today .rcal__n{background:#e0245e;color:#fff;margin:-3px 0 0 -4px}
+.adm .rcal__day.is-booked{cursor:pointer;border-color:transparent}
+.adm .rcal__day.is-booked:hover{filter:brightness(.96)}
+.adm .rcal__who{font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-radius:8px;padding:3px 6px;background:#ffffffb0}
+.adm .rcal__day.is-pending{background:#fdf0d9}.adm .rcal__day.is-confirmed{background:#dcecf8}.adm .rcal__day.is-paid{background:#dcf1e6}
+.adm .rcal__day.is-picked{box-shadow:0 0 0 2px var(--ink)}
+.adm .rcal__side{border-left:1px solid var(--line);padding:6px 28px;overflow-y:auto;min-height:0}
+.adm .rcal__side-top{display:flex;gap:8px;justify-content:flex-end;padding-bottom:14px}
+.adm .rcal__sec{padding:18px 0;border-bottom:1px solid var(--line)}
+.adm .rcal__sec:last-child{border-bottom:0}
+.adm .rcal__sec h4{margin:0 0 6px;font-size:16px}
+.adm .rcal__sec p{margin:3px 0;font-size:14px}
+.adm .rcal__item{display:flex;gap:10px;align-items:center;width:100%;text-align:left;padding:10px 0;border:0;border-top:1px solid var(--line);background:none;cursor:pointer;font:inherit}
+.adm .rcal__item>span{flex:1}
+.adm .rcal__item:hover{background:#f7f7f7}
+.adm .pager{display:flex;align-items:center;gap:12px;justify-content:flex-end;margin:14px 0}
+@media(max-width:1100px){.adm .rcal__body{grid-template-columns:1fr}.adm .rcal__side{border-left:0;border-top:1px solid var(--line)}.adm .rcal{height:auto}.adm .rcal__scroll{max-height:70vh}}
+@media(max-width:700px){.adm .rcal{grid-template-columns:1fr}.adm .rcal__rail{flex-direction:row;height:auto;overflow-x:auto}.adm .rcal__body{border-left:0}.adm .rcal__cal{padding:0}.adm .rcal__day{height:64px;padding:4px 6px}.adm .rcal__who,.adm .rcal__price{display:none}.adm .rcal__title-text{font-size:22px}}
+.adm .rcal__side-name{display:grid;gap:2px;padding-bottom:12px}.adm .rcal__side-name strong{font-size:18px}
+.adm .rcal__side-top{justify-content:flex-start}
+
+/* thanh đặt phòng liền mạch */
+.adm .rcal__week{position:relative;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:7px;margin-bottom:7px}
+.adm .rcal__bar{position:absolute;top:52px;height:42px;display:flex;align-items:center;gap:8px;padding:0 6px;border:0;font:inherit;font-size:13px;font-weight:600;color:#fff;cursor:pointer;z-index:2;overflow:hidden;white-space:nowrap}
+.adm .rcal__bar.is-head{border-top-left-radius:21px;border-bottom-left-radius:21px}
+.adm .rcal__bar.is-tail{border-top-right-radius:21px;border-bottom-right-radius:21px}
+.adm .rcal__bar:not(.is-head){padding-left:14px}
+.adm .rcal__bar{background:#8c8c8c;--c:#6a6a6a}
+.adm .rcal__bar:hover{filter:brightness(.95)}
+.adm .rcal__bar.is-picked{box-shadow:0 0 0 3px #fff,0 0 0 5px var(--ink)}
+.adm .rcal__bar-t{overflow:hidden;text-overflow:ellipsis}
+.adm .rcal__av{flex:none;width:30px;height:30px;border-radius:50%;background:#fff;color:var(--c);display:grid;place-items:center;font-weight:700}
+
+/* menu tài khoản dạng thả xuống */
+.adm .acct{position:relative}
+.adm .acct__btn{display:flex;align-items:center;gap:8px;padding:6px 12px 6px 6px;border:1px solid var(--line-2);border-radius:999px;background:#fff;cursor:pointer;font:inherit;color:var(--ink)}
+.adm .acct__btn:hover{box-shadow:0 2px 8px #0002}
+.adm .acct__av{width:32px;height:32px;border-radius:50%;background:var(--ink);color:#fff;display:grid;place-items:center;font-weight:700}
+.adm .acct__name{max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;font-size:14px}
+.adm .acct__menu{position:absolute;right:0;top:calc(100% + 8px);min-width:240px;background:#fff;border-radius:16px;box-shadow:0 8px 28px #0003;padding:8px 0;z-index:60}
+.adm .acct__who{display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:10px 16px 12px;border-bottom:1px solid var(--line)}
+.adm .acct__menu button{display:block;width:100%;text-align:left;padding:12px 16px;border:0;background:none;font:inherit;font-size:14px;cursor:pointer;color:var(--ink)}
+.adm .acct__menu button:hover{background:#f7f7f7}
+.adm .acct__menu hr{border:0;border-top:1px solid var(--line);margin:6px 0}
+@media(max-width:700px){.adm .acct__name{display:none}.adm .acct__btn{padding-right:8px}}

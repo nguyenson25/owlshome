@@ -1,0 +1,87 @@
+services:
+  traefik:
+    image: traefik:v3.6
+    restart: unless-stopped
+    command:
+      - --providers.docker=true
+      - --providers.docker.exposedbydefault=false
+      - --providers.docker.network=owls_edge
+      - --entrypoints.web.address=:80
+      - --accesslog=true
+    ports:
+      - "${HTTP_PORT:-80}:80"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks: [edge]
+
+  frontend:
+    build: ./frontend
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.fe.rule=Host(`${DOMAIN:-localhost}`)
+      - traefik.http.routers.fe.entrypoints=web
+      - traefik.http.routers.fe.priority=1
+      - traefik.http.services.fe.loadbalancer.server.port=80
+    networks: [edge]
+
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    environment:
+      PORT: 4000
+      DATABASE_URL: postgres://${POSTGRES_USER:-owls}:${POSTGRES_PASSWORD:?Hãy đặt POSTGRES_PASSWORD trong .env}@db:5432/${POSTGRES_DB:-owls}
+      JWT_SECRET: ${JWT_SECRET:?Hãy đặt JWT_SECRET (>=16 ký tự) trong .env}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      UPLOAD_DIR: /app/uploads
+      PENDING_EXPIRE_HOURS: ${PENDING_EXPIRE_HOURS:-24}
+    volumes:
+      - uploads:/app/uploads
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:4000/api/health || exit 1"]
+      interval: 10s
+      timeout: 4s
+      retries: 5
+      start_period: 40s
+    depends_on:
+      db:
+        condition: service_healthy
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=owls_edge
+      - traefik.http.routers.be.rule=Host(`${DOMAIN:-localhost}`) && PathPrefix(`/api`)
+      - traefik.http.routers.be.entrypoints=web
+      - traefik.http.routers.be.priority=10
+      - traefik.http.services.be.loadbalancer.server.port=4000
+    networks: [edge, internal]
+
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-owls}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Hãy đặt POSTGRES_PASSWORD trong .env}
+      POSTGRES_DB: ${POSTGRES_DB:-owls}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks: [internal]
+
+volumes:
+  pgdata:
+  uploads:
+
+networks:
+  edge:
+    name: owls_edge
+  internal:
+    name: owls_internal
+    internal: true
