@@ -1,0 +1,58 @@
+# Bộ test tự động chạy trên DB tạm (RAM), tách biệt hoàn toàn với dữ liệu thật:
+#   ./scripts/test.sh            (hoặc: docker compose -p owls-qa -f docker-compose.test.yml run --rm --build qa)
+services:
+  qa-db:
+    image: postgres:16-alpine
+    environment: { POSTGRES_USER: qa, POSTGRES_PASSWORD: qa, POSTGRES_DB: qa }
+    tmpfs: [/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U qa -d qa"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+  qa:
+    build: ./backend
+    command: ["node", "test/run.mjs"]
+    depends_on: { qa-db: { condition: service_healthy } }
+    volumes:
+      - ./backend/test:/app/test:ro
+      - ./frontend/package.json:/frontend/package.json:ro
+      - ./frontend/src:/frontend/src:ro
+    environment:
+      DATABASE_URL: postgres://qa:qa@qa-db:5432/qa
+      JWT_SECRET: qa-secret-qa-secret-qa-secret
+      ADMIN_USERNAME: qaadmin
+      ADMIN_PASSWORD: QaAdminPass123
+      UPLOAD_DIR: /tmp/qa-uploads
+      PENDING_EXPIRE_HOURS: "24"
+      PORT: "4100"
+      TEST_ARGS: ${TEST_ARGS:-}
+  ui:
+    # unit test giao diện React (vitest + jsdom + Testing Library), không cần backend/DB
+    profiles: ["ui"]
+    build: { context: ., dockerfile: uitest/Dockerfile }
+  # ---- E2E trình duyệt thật (Playwright/Chromium) trên stack tạm: ./scripts/test.sh e2e
+  e2e-api:
+    profiles: ["e2e"]
+    build: ./backend
+    depends_on: { qa-db: { condition: service_healthy } }
+    environment:
+      DATABASE_URL: postgres://qa:qa@qa-db:5432/qa
+      JWT_SECRET: qa-secret-qa-secret-qa-secret
+      ADMIN_USERNAME: qaadmin
+      ADMIN_PASSWORD: QaAdminPass123
+      UPLOAD_DIR: /tmp/qa-uploads
+      PORT: "4100"
+  e2e-web:
+    profiles: ["e2e"]
+    build: ./frontend
+    depends_on: [e2e-api]
+    volumes: [./e2e/nginx.conf:/etc/nginx/conf.d/default.conf:ro]
+  e2e:
+    profiles: ["e2e"]
+    image: mcr.microsoft.com/playwright:v1.49.1-jammy
+    working_dir: /e2e
+    depends_on: [e2e-web]
+    volumes: [./e2e:/e2e]
+    environment: { WEB_URL: "http://e2e-web", API_URL: "http://e2e-api:4100", CI: "1" }
+    command: ["sh", "-c", "npm install --no-audit --no-fund >/dev/null 2>&1 && npx playwright test $$E2E_ARGS"]

@@ -2,6 +2,3 @@ node_modules
 dist
 .env
 e2e
-scripts/
-uitest/
-docker-compose.test.yml
