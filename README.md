@@ -54,5 +54,15 @@ API quản trị nằm dưới `/api/admin/*` (cần `Authorization: Bearer <tok
 
 Chống trùng lịch bằng `EXCLUDE USING gist` trong Postgres.
 
+## Kiểm thử
+```sh
+./scripts/test.sh                      # unit + integration (API) + unit giao diện React
+TEST_ARGS="--test-name-pattern=chat" ./scripts/test.sh   # lọc theo tên
+```
+Chạy trên PostgreSQL tạm trong RAM (`docker-compose.test.yml`), **không động tới dữ liệu thật**.
+- `backend/test/unit`: hàm thuần (chuẩn hóa SĐT, rate limit, JWT/bcrypt, nhận diện ảnh, cấu hình hết hạn, tiện ích frontend).
+- `backend/test/it`: gọi API thật qua HTTP (đặt phòng, tra cứu/hủy, hết hạn giữ chỗ, đồ uống, phân quyền, hoàn tiền, phòng/upload, chat, bảo mật).
+- `uitest/`: vitest + Testing Library cho ChatWidget, trang tra cứu, trang tin nhắn admin, phân trang.
+
 ## Dev không Docker
 `cd backend && npm i && DATABASE_URL=... npm start`, `cd frontend && npm i && npm run dev` (proxy /api → :4000).

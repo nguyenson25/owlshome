@@ -1,3 +1,5 @@
+import Chats from './Chats.jsx';
+import Refunds from './Refunds.jsx';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './auth.jsx';
 import Layout from './Layout.jsx';
@@ -21,8 +23,10 @@ export default function AdminApp() {
         <Route path="/admin/login" element={<Login />} />
         <Route path="/admin" element={<Layout />}>
           <Route index element={<Bookings />} />
+          <Route path="chats" element={<Chats />} />
           <Route path="orders" element={<Orders />} />
           <Route path="menu" element={<AdminOnly><MenuAdmin /></AdminOnly>} />
+          <Route path="refunds" element={<AdminOnly><Refunds /></AdminOnly>} />
           <Route path="rooms" element={<AdminOnly><Rooms /></AdminOnly>} />
           <Route path="users" element={<AdminOnly><Users /></AdminOnly>} />
         </Route>

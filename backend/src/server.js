@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { pool, migrate } from './db.js';
 import { admin } from './admin.js';
 import { shop } from './shop.js';
+import { chat } from './chat.js';
 import { UPLOAD_DIR } from './uploads.js';
 import { ensureAdmin } from './auth.js';
 import { rateLimit } from './ratelimit.js';
@@ -24,6 +25,14 @@ app.use((_req, res, next) => {
   next();
 });
 app.use(express.json({ limit: '50kb' }));
+// Postgres không lưu được ký tự NUL (\u0000) trong text -> trước đây gây lỗi 500; chặn sớm bằng 400
+const hasNul = (v) => typeof v === 'string' ? v.includes('\u0000')
+  : Array.isArray(v) ? v.some(hasNul) : v && typeof v === 'object' ? Object.entries(v).some(([k, x]) => hasNul(k) || hasNul(x)) : false;
+app.use((req, res, next) => {
+  let url = req.originalUrl; try { url = decodeURIComponent(url); } catch { /* để express xử lý URL sai định dạng */ }
+  if (url.includes('\u0000') || hasNul(req.body)) return res.status(400).json({ error: 'Dữ liệu chứa ký tự không hợp lệ' });
+  next();
+});
 
 const wrap = (fn) => (req, res, next) => fn(req, res).catch(next);
 // ngày phải đúng định dạng và có thật (không nhận 2030-02-30)
@@ -51,6 +60,7 @@ const bookingDto = (b) => ({
   holdUntil: b.status === 'pending' && !b.paid_at && HOLD_HOURS
     ? new Date(Math.max(+new Date(b.created_at), +new Date(b.handled_at || b.created_at)) + HOLD_HOURS * 3600e3).toISOString() : undefined,
   paid: !!b.paid_at,
+  refund: b.refund_status ? { status: b.refund_status, amount: b.refund_amount, note: b.refund_note || undefined } : undefined,
   canOrderDrinks: b.status === 'confirmed' && b.check_in <= today() && b.check_out >= today(),
   room: b.room_name ? { name: b.room_name, slug: b.room_slug, imageUrl: b.room_image } : undefined,
 });
@@ -64,6 +74,7 @@ app.get('/api/health', wrap(async (_req, res) => {
 }));
 
 app.get('/api/rooms', wrap(async (req, res) => {
+  await expirePending().catch(() => {});
   const q = z.object({
     checkIn: dateStr.optional(), checkOut: dateStr.optional(),
     guests: z.coerce.number().int().min(1).optional(),
@@ -99,10 +110,11 @@ app.get('/api/rooms/meta', wrap(async (_req, res) => {
 }));
 
 app.get('/api/rooms/:slug', wrap(async (req, res) => {
+  await expirePending().catch(() => {});
   const { rows } = await pool.query('SELECT * FROM rooms WHERE slug=$1 AND active', [req.params.slug]);
   if (!rows[0]) return res.status(404).json({ error: 'Chưa tìm thấy căn này' });
   const busy = await pool.query(
-    `SELECT check_in, check_out FROM bookings WHERE room_id=$1 AND status<>'cancelled' AND check_out >= CURRENT_DATE ORDER BY check_in`,
+    `SELECT check_in, check_out FROM bookings WHERE room_id=$1 AND status<>'cancelled' AND check_out >= (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date ORDER BY check_in`,
     [rows[0].id]);
   res.json({ ...roomDto(rows[0]), booked: busy.rows.map((b) => ({ checkIn: b.check_in, checkOut: b.check_out })) });
 }));
@@ -118,6 +130,7 @@ const bookingSchema = z.object({
 
 app.post('/api/bookings', bookLimit, wrap(async (req, res) => {
   const d = bookingSchema.parse(req.body);
+  await expirePending().catch(() => {});
   const n = nights(d.checkIn, d.checkOut);
   if (n < 1) return res.status(400).json({ error: 'Ngày trả phòng phải sau ngày nhận phòng' });
   if (n > MAX_NIGHTS) return res.status(400).json({ error: `Mỗi lần đặt tối đa ${MAX_NIGHTS} đêm. Vui lòng liên hệ nhân viên cho kỳ lưu trú dài hơn.` });
@@ -147,14 +160,17 @@ app.post('/api/bookings', bookLimit, wrap(async (req, res) => {
   }
 }));
 
-const lookupSchema = z.object({ code: z.string().trim().toUpperCase(), phone: z.string().trim() });
+const lookupSchema = z.object({ code: z.string().trim().toUpperCase(), phone: z.string().trim() }).passthrough();
 const findBooking = async (code, phone) => {
   await expirePending().catch(() => {}); // áp dụng hạn giữ chỗ ngay khi khách tra cứu
   return findBookingRow(code, phone);
 };
 const findBookingRow = async (code, phone) => (await pool.query(
-  `SELECT b.*, r.name room_name, r.slug room_slug, r.image_url room_image
-   FROM bookings b JOIN rooms r ON r.id=b.room_id WHERE b.code=$1 AND b.phone=$2`,
+  `SELECT b.*, r.name room_name, r.slug room_slug, r.image_url room_image,
+          rf.status refund_status, rf.amount refund_amount, rf.decision_note refund_note
+   FROM bookings b JOIN rooms r ON r.id=b.room_id
+   LEFT JOIN LATERAL (SELECT * FROM refunds f WHERE f.booking_id=b.id ORDER BY f.id DESC LIMIT 1) rf ON true
+   WHERE b.code=$1 AND b.phone=$2`,
   [code, normPhone(phone)])).rows[0];
 
 app.post('/api/bookings/lookup', lookupLimit, wrap(async (req, res) => {
@@ -169,11 +185,22 @@ app.post('/api/bookings/cancel', lookupLimit, wrap(async (req, res) => {
   const b = await findBooking(code, phone);
   if (!b) return res.status(404).json({ error: 'Không tìm thấy đặt phòng.' });
   if (b.status === 'cancelled') return res.status(400).json({ error: 'Đặt phòng đã được hủy trước đó.' });
-  if (b.paid_at) return res.status(400).json({ error: 'Đặt phòng đã thanh toán, vui lòng liên hệ nhân viên để được hỗ trợ hủy và hoàn tiền.' });
+  if (b.paid_at) {
+    // đơn đã thanh toán: gửi yêu cầu hủy & hoàn tiền, chờ admin xác nhận
+    const reason = z.object({ reason: z.string().trim().min(3, 'Vui lòng nhập lý do').max(300) }).parse({ reason: req.body.reason }).reason;
+    try {
+      await pool.query(`INSERT INTO refunds (booking_id, amount, reason, by_guest) VALUES ($1,$2,$3,TRUE)`, [b.id, b.total_price, reason]);
+    } catch (e) {
+      if (e.code === '23505') return res.status(400).json({ error: 'Bạn đã gửi yêu cầu hoàn tiền, vui lòng chờ nhân viên xác nhận.' });
+      throw e;
+    }
+    return res.status(202).json({ ...bookingDto({ ...b, refund_status: 'requested', refund_amount: b.total_price }), requested: true });
+  }
   if (new Date(`${b.check_in}T14:00:00+07:00`) - Date.now() <= 24 * 3600 * 1000)
     return res.status(400).json({ error: 'Chỉ hủy được khi còn hơn 24 giờ trước giờ nhận phòng 14:00. Vui lòng liên hệ nhân viên.' });
   // seen_at=NULL: đẩy thông báo cho nhân viên biết khách vừa hủy
   await pool.query(`UPDATE bookings SET status='cancelled', cancel_reason='guest', cancelled_at=now(), seen_at=NULL WHERE id=$1`, [b.id]);
+  await pool.query(`UPDATE drink_orders SET status='cancelled', handled_at=now() WHERE booking_id=$1 AND status='new'`, [b.id]);
   res.json({ ...bookingDto({ ...b, status: 'cancelled', cancel_reason: 'guest' }) });
 }));
 
@@ -181,12 +208,13 @@ app.use('/api/uploads', express.static(UPLOAD_DIR, {
   maxAge: '30d', immutable: true, index: false, dotfiles: 'deny',
   setHeaders: (res) => res.set('X-Content-Type-Options', 'nosniff'),
 }));
+app.use('/api/chat', chat);
 app.use('/api', shop);
 app.use('/api/admin', admin);
 
-app.use((err, _req, res, _next) => {
+app.use((err, req, res, _next) => {
   if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'Dữ liệu gửi lên không hợp lệ' });
-  if (err.type === 'entity.too.large') return res.status(413).json({ error: 'Ảnh quá lớn (tối đa 5MB)' });
+  if (err.type === 'entity.too.large') return res.status(413).json({ error: req.is('json') ? 'Dữ liệu gửi lên quá lớn' : 'Ảnh quá lớn (tối đa 5MB)' });
   if (err instanceof z.ZodError)
     return res.status(400).json({ error: err.issues[0]?.message || 'Dữ liệu không hợp lệ' });
   console.error(err);

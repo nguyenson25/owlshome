@@ -8,6 +8,7 @@ import Info from './pages/Info.jsx';
 import Menu from './pages/Menu.jsx';
 import Services from './pages/Services.jsx';
 import AdminApp from './admin/AdminApp.jsx';
+import ChatWidget from './components/ChatWidget.jsx';
 import HeaderSearch from './components/HeaderSearch.jsx';
 
 const TABS = [
@@ -145,6 +146,7 @@ export default function App() {
         </Routes>
       </main>
       <Footer />
+      <ChatWidget />
     </div>
   );
 }

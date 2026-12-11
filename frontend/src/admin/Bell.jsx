@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { aapi, fmtDateTime } from './adminApi.js';
-import { fmtDate } from '../api.js';
+import { fmtDate, vnd } from '../api.js';
 
 export default function Bell() {
   const nav = useNavigate();
@@ -9,17 +9,24 @@ export default function Bell() {
   const [open, setOpen] = useState(false);
   const [toast, setToast] = useState('');
   const prev = useRef(null);
+  const prevChat = useRef(null);
   const box = useRef(null);
 
   const load = () => aapi.notifications().then((d) => {
     if (prev.current !== null && d.unread > prev.current) {
-      setToast(`Có ${d.unread - prev.current} thông báo mới (đặt phòng / hủy / đồ uống)`);
+      setToast(`Có ${d.unread - prev.current} thông báo mới (đặt phòng / hủy / đồ uống / hoàn tiền)`);
       setTimeout(() => setToast(''), 6000);
       window.dispatchEvent(new Event('bookings-changed'));
     }
+    if (prevChat.current !== null && d.unreadChats > prevChat.current) {
+      setToast('Có tin nhắn mới từ khách hàng');
+      setTimeout(() => setToast(''), 6000);
+    }
+    prevChat.current = d.unreadChats;
+    window.dispatchEvent(new CustomEvent('chat-unread', { detail: d.unreadChats }));
     prev.current = d.unread;
     setData(d);
-    document.title = (d.unread ? `(${d.unread}) ` : '') + 'Quản trị · Owl’s Night';
+    document.title = ((d.unread + d.unreadChats) ? `(${d.unread + d.unreadChats}) ` : '') + 'Quản trị · Owl’s Night';
   }).catch(() => {});
 
   useEffect(() => {
@@ -48,7 +55,14 @@ export default function Bell() {
             <button className="linkbtn" onClick={readAll} disabled={!data.unread}>Đánh dấu đã đọc</button>
           </div>
           {data.items.length === 0 && <p className="muted small" style={{ padding: 16 }}>Chưa có thông báo nào.</p>}
-          {data.items.map((b) => b.kind === 'order' ? (
+          {data.items.map((b) => b.kind === 'refund' ? (
+            <button key={'r' + b.id} className={'bell__item' + (b.seen ? '' : ' is-unread')}
+              onClick={() => { setOpen(false); nav('/admin/refunds'); }}>
+              <span>💸 Yêu cầu hoàn tiền <strong>{b.bookingCode}</strong> · {vnd(b.amount)}</span>
+              <span className="muted small">{b.guestName} · {b.requestedBy || ''} · {b.reason}</span>
+              <span className="muted small">{fmtDateTime(b.createdAt)}</span>
+            </button>
+          ) : b.kind === 'order' ? (
             <button key={'o' + b.id} className={'bell__item' + (b.seen ? '' : ' is-unread')}
               onClick={() => { setOpen(false); nav('/admin/orders?q=' + b.code); }}>
               <span>☕ <strong>{b.roomName}</strong> đặt đồ uống · {b.items.reduce((s, i) => s + i.qty, 0)} món</span>

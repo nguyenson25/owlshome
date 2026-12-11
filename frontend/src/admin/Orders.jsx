@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useRef, useState, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { aapi, fmtDateTime, ORDER_STATUS } from './adminApi.js';
 import { vnd } from '../api.js';
@@ -19,7 +19,15 @@ export default function Orders() {
   const [err, setErr] = useState('');
   const [busyId, setBusyId] = useState(null);
 
-  const load = useCallback(() => aapi.orders({ q, status: tab, page }).then((d) => { setData(d); setErr(''); }).catch((e) => setErr(e.message)), [q, tab, page]);
+  const seq = useRef(0);
+  const load = useCallback(() => {
+    const my = ++seq.current; // bỏ qua phản hồi cũ đến muộn
+    return aapi.orders({ q, status: tab, page }).then((d) => {
+      if (my !== seq.current) return;
+      if (d.items.length === 0 && d.page > 1) return setPage(d.page - 1);
+      setData(d); setErr('');
+    }).catch((e) => my === seq.current && setErr(e.message));
+  }, [q, tab, page]);
   useEffect(() => { setPage(1); }, [q, tab]);
   useEffect(() => { setText(q); load(); }, [load]);
   useEffect(() => {

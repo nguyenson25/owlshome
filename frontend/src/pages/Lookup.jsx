@@ -18,7 +18,13 @@ export default function Lookup() {
     catch (ex) { setErr(ex.message); if (fn === api.lookup) setB(null); }
     finally { setBusy(false); }
   };
+  const [reason, setReason] = useState('');
   const cancel = () => {
+    if (b.paid) {
+      if (reason.trim().length < 3) return setErr('Vui lòng nhập lý do hủy.');
+      if (!confirm('Gửi yêu cầu hủy và hoàn tiền? Nhân viên sẽ xác nhận và liên hệ bạn.')) return;
+      return run((x) => api.cancel({ ...x, reason }), () => setMsg('Đã gửi yêu cầu hủy & hoàn tiền. Nhân viên sẽ xác nhận và liên hệ với bạn.'))();
+    }
     if (!confirm('Bạn chắc chắn muốn hủy đặt phòng này?')) return;
     run(api.cancel, () => setMsg('Đã hủy đặt phòng.'))();
   };
@@ -54,7 +60,16 @@ export default function Lookup() {
           {b.status === 'cancelled' && b.cancelReason === 'expired' && <p className="notice notice--danger">Đơn đã tự hủy do quá hạn chờ xác nhận. Bạn có thể đặt lại hoặc liên hệ nhân viên.</p>}
           {b.canOrderDrinks && <Link to="/services/drinks" className="ui-button ui-button--secondary">☕ Đặt đồ uống cho phòng này</Link>}
           {b.status === 'confirmed' && !b.canOrderDrinks && <p className="muted small">Đồ uống đặt được từ ngày nhận phòng ({fmtDate(b.checkIn)}).</p>}
-          {b.status !== 'cancelled' && b.paid && <p className="muted small">Đơn đã thanh toán, vui lòng liên hệ nhân viên nếu cần hủy hoặc hoàn tiền.</p>}
+          {b.refund?.status === 'requested' && <p className="notice">Yêu cầu hủy & hoàn tiền {vnd(b.refund.amount)} đang chờ nhân viên xác nhận.</p>}
+          {b.refund?.status === 'approved' && <p className="notice notice--ok">Đã hoàn tiền {vnd(b.refund.amount)}.{b.refund.note ? ` ${b.refund.note}` : ''}</p>}
+          {b.refund?.status === 'rejected' && b.status !== 'cancelled' && <p className="notice notice--danger">Yêu cầu hoàn tiền bị từ chối{b.refund.note ? `: ${b.refund.note}` : ''}. Vui lòng liên hệ nhân viên.</p>}
+          {b.status !== 'cancelled' && b.paid && b.refund?.status !== 'requested' && (
+            <>
+              <p className="muted small">Đơn đã thanh toán. Bạn có thể gửi yêu cầu hủy và hoàn tiền, nhân viên sẽ xác nhận.</p>
+              <label>Lý do hủy<textarea rows="2" maxLength="300" value={reason} onChange={(e) => setReason(e.target.value)} /></label>
+              <button className="ui-button ui-button--secondary" onClick={cancel} disabled={busy}>Yêu cầu hủy & hoàn tiền</button>
+            </>
+          )}
           {b.status !== 'cancelled' && !b.paid && (
             <>
               <p className="muted small">Yêu cầu hủy chỉ được nhận khi còn hơn 24 giờ trước giờ nhận phòng 14:00.</p>

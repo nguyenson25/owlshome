@@ -7,6 +7,12 @@ import Bell from './Bell.jsx';
 export default function Layout() {
   const { user, loading, logout, logoutAll } = useAuth();
   const [pw, setPw] = useState(false);
+  const [chatN, setChatN] = useState(0);
+  useEffect(() => {
+    const f = (e) => setChatN(e.detail || 0);
+    window.addEventListener('chat-unread', f);
+    return () => window.removeEventListener('chat-unread', f);
+  }, []);
   if (loading) return <div className="container page"><p className="muted">Đang tải…</p></div>;
   if (!user) return <Navigate to="/admin/login" replace />;
 
@@ -17,6 +23,8 @@ export default function Layout() {
         <nav className="admin-nav">
           <NavLink to="/admin" end>Đặt phòng</NavLink>
           <NavLink to="/admin/orders">Đồ uống</NavLink>
+          <NavLink to="/admin/chats">Tin nhắn{chatN > 0 && <span className="navdot">{chatN}</span>}</NavLink>
+          {user.role === 'admin' && <NavLink to="/admin/refunds">Hoàn tiền</NavLink>}
           {user.role === 'admin' && <NavLink to="/admin/rooms">Phòng</NavLink>}
           {user.role === 'admin' && <NavLink to="/admin/menu">Thực đơn</NavLink>}
           {user.role === 'admin' && <NavLink to="/admin/users">Nhân viên</NavLink>}

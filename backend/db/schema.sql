@@ -106,3 +106,45 @@ ALTER TABLE bookings ADD COLUMN IF NOT EXISTS cancel_reason TEXT CHECK (cancel_r
 ALTER TABLE bookings ADD COLUMN IF NOT EXISTS cancelled_at  TIMESTAMPTZ;
 CREATE INDEX IF NOT EXISTS bookings_status_created_idx ON bookings(status, created_at DESC);
 CREATE INDEX IF NOT EXISTS drink_orders_status_created_idx ON drink_orders(status, created_at DESC);
+
+-- ===== Hoàn tiền khi hủy đơn đã thanh toán (cần admin xác nhận) =====
+CREATE TABLE IF NOT EXISTS refunds (
+  id            SERIAL PRIMARY KEY,
+  booking_id    INTEGER NOT NULL REFERENCES bookings(id),
+  amount        INTEGER NOT NULL CHECK (amount >= 0),
+  reason        TEXT NOT NULL,
+  status        TEXT NOT NULL DEFAULT 'requested' CHECK (status IN ('requested','approved','rejected')),
+  requested_by  INTEGER REFERENCES users(id),          -- NULL nếu do khách yêu cầu
+  by_guest      BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+  decided_by    INTEGER REFERENCES users(id),
+  decided_at    TIMESTAMPTZ,
+  decision_note TEXT,
+  seen_at       TIMESTAMPTZ
+);
+CREATE UNIQUE INDEX IF NOT EXISTS refunds_one_open ON refunds(booking_id) WHERE status = 'requested';
+CREATE INDEX IF NOT EXISTS refunds_status_idx ON refunds(status, created_at DESC);
+
+-- ===== Chat khách <-> admin (mỗi cặp tên + SĐT một phiên, giữ 48h kể từ tin nhắn cuối) =====
+CREATE TABLE IF NOT EXISTS chat_sessions (
+  id              SERIAL PRIMARY KEY,
+  name            TEXT NOT NULL,
+  name_key        TEXT NOT NULL,
+  phone           TEXT NOT NULL,
+  token           TEXT NOT NULL UNIQUE,
+  created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+  last_message_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  expires_at      TIMESTAMPTZ NOT NULL,
+  UNIQUE (name_key, phone)
+);
+CREATE INDEX IF NOT EXISTS chat_sessions_expires_idx ON chat_sessions(expires_at);
+CREATE TABLE IF NOT EXISTS chat_messages (
+  id         SERIAL PRIMARY KEY,
+  session_id INTEGER NOT NULL REFERENCES chat_sessions(id) ON DELETE CASCADE,
+  sender     TEXT NOT NULL CHECK (sender IN ('guest','admin')),
+  user_id    INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  body       TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  seen_at    TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS chat_messages_session_idx ON chat_messages(session_id, id);

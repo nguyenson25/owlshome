@@ -138,3 +138,47 @@
 .adm .acct__menu button:hover{background:#f7f7f7}
 .adm .acct__menu hr{border:0;border-top:1px solid var(--line);margin:6px 0}
 @media(max-width:700px){.adm .acct__name{display:none}.adm .acct__btn{padding-right:8px}}
+
+.adm .badge--refund-requested{background:#fdf0d9;color:#8a4b08}.adm .badge--refund-approved{background:#dcf1e6;color:#146c43}.adm .badge--refund-rejected{background:#fde9e7;color:#a12d26}
+
+/* ===== Chat (admin) ===== */
+.adm .navdot{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 5px;margin-left:6px;border-radius:9px;background:#e0314b;color:#fff;font-size:11px;font-weight:700}
+.adm .chatp__title{margin:0 0 20px;font-size:28px;font-weight:700}
+.adm .chatp__grid{display:grid;grid-template-columns:340px 1fr;border:1px solid var(--line-2);border-radius:20px;overflow:hidden;height:calc(100vh - 220px);min-height:440px;background:#fff;box-shadow:0 2px 12px rgba(0,0,0,.05)}
+.adm .chatp__side{border-right:1px solid var(--line-2);overflow:auto}
+.adm .chatp__item{display:flex;gap:12px;align-items:flex-start;width:100%;text-align:left;background:#fff;border:0;border-bottom:1px solid var(--line);padding:14px 16px;cursor:pointer;font:inherit;color:var(--ink);transition:background .15s}
+.adm .chatp__item:hover{background:#f7f7f7}
+.adm .chatp__item.is-active{background:#eaf4fb;box-shadow:inset 3px 0 0 var(--accent)}
+.adm .chatp__av{flex:none;width:42px;height:42px;border-radius:50%;background:linear-gradient(135deg,#2a8fd6,#0e76bc);color:#fff;display:grid;place-items:center;font-weight:700;font-size:16px}
+.adm .chatp__av--lg{width:46px;height:46px}
+.adm .chatp__txt{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.adm .chatp__row{display:flex;justify-content:space-between;align-items:center;gap:8px;min-width:0}
+.adm .chatp__row strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.adm .chatp__row time{flex:none;font-size:12px;color:var(--ink-2)}
+.adm .chatp__row em{flex:none;font-style:normal;background:#e0314b;color:#fff;border-radius:10px;min-width:20px;padding:0 6px;text-align:center;font-size:11px;font-weight:700;line-height:20px}
+.adm .chatp__phone{font-size:12px;color:var(--ink-2)}
+.adm .chatp__last{font-size:13px;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.adm .chatp__item.is-unread .chatp__last,.adm .chatp__item.is-unread strong{color:var(--ink);font-weight:700}
+.adm .chatp__main{display:flex;flex-direction:column;min-width:0;min-height:0}
+.adm .chatp__ph{margin:auto;text-align:center;color:var(--ink-2)}
+.adm .chatp__ph span{font-size:44px}
+.adm .chatp__head{display:flex;align-items:center;gap:14px;padding:14px 22px;border-bottom:1px solid var(--line-2);background:#fff}
+.adm .chatp__head strong{display:block;font-size:17px}
+.adm .chatp__sub{display:block;font-size:12.5px;color:var(--ink-2);margin-top:1px}
+.adm .chatp__msgs{flex:1;overflow:auto;padding:20px 24px;display:flex;flex-direction:column;gap:6px;background:#f7f7f7}
+.adm .chatp__day{align-self:center;margin:10px 0 6px;padding:3px 12px;border-radius:12px;background:#e9e9e9;font-size:12px;color:var(--ink-2)}
+.adm .chatp__msg{max-width:min(560px,75%);display:flex;flex-direction:column;gap:3px;margin-bottom:4px}
+.adm .chatp__msg div{padding:10px 14px;border-radius:18px;font-size:14.5px;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere;width:fit-content}
+.adm .chatp__msg span{font-size:11px;color:#8a8a8a;padding:0 6px}
+.adm .chatp__msg--guest{align-self:flex-start}
+.adm .chatp__msg--guest div{background:#fff;border:1px solid #e6e6e6;border-bottom-left-radius:5px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+.adm .chatp__msg--admin{align-self:flex-end;align-items:flex-end}
+.adm .chatp__msg--admin div{background:#0e76bc;color:#fff;border-bottom-right-radius:5px}
+.adm .chatp__send{display:flex;gap:10px;align-items:center;padding:14px 18px;border-top:1px solid var(--line-2);background:#fff}
+.adm .chatp__send input{flex:1;border:1px solid var(--line-2);border-radius:24px;padding:12px 18px;font:inherit;background:#f7f7f7}
+.adm .chatp__send input:focus{outline:2px solid var(--accent);outline-offset:0;background:#fff}
+.adm .chatp__go{flex:none;width:46px;height:46px;border-radius:50%;border:0;background:#0e76bc;color:#fff;display:grid;place-items:center;cursor:pointer}
+.adm .chatp__go:hover:not(:disabled){background:#0b619b}
+.adm .chatp__go:disabled{opacity:.35;cursor:default}
+.adm .chatp__err{margin:0;padding:6px 22px;color:#c13515;font-size:13px}
+@media (max-width:760px){.adm .chatp__grid{grid-template-columns:1fr;height:auto}.adm .chatp__side{max-height:220px;border-right:0;border-bottom:1px solid var(--line-2)}.adm .chatp__main{height:60vh}}
