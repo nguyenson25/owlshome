@@ -44,6 +44,15 @@ export const aapi = {
   chats: () => areq('/chats'),
   chatMessages: (id, after = 0) => areq(`/chats/${id}/messages?after=${after}`),
   sendChat: (id, body) => areq(`/chats/${id}/messages`, json('POST', { body })),
+  createBooking: (b) => areq('/bookings', json('POST', b)),
+  roomOptions: () => areq('/room-options'),
+  roomDays: (id, from, to) => areq(`/rooms/${id}/days?from=${from}&to=${to}`),
+  setRoomDays: (id, b) => areq(`/rooms/${id}/days`, json('PUT', b)),
+  today: () => areq('/today'),
+  createTask: (b) => areq('/tasks', json('POST', b)),
+  setTask: (id, done) => areq('/tasks/' + id, json('PATCH', { done })),
+  deleteTask: (id) => areq('/tasks/' + id, { method: 'DELETE' }),
+  report: (from, to) => areq(`/reports?from=${from}&to=${to}`),
   rooms: () => areq('/rooms'),
   roomBookings: (id, from, to) => areq(`/rooms/${id}/bookings?from=${from}&to=${to}`),
   createRoom: (b) => areq('/rooms', json('POST', b)),
@@ -76,3 +85,4 @@ export const fmtDateTime = (s) => s ? new Date(s).toLocaleString('vi-VN') : '';
 export const OCCUPANCY = { free: 'Trống', booked: 'Đã đặt', paid: 'Đã thanh toán' };
 export const ROLE = { admin: 'Admin', staff: 'Nhân viên' };
 export const STATUS = { pending: 'Chờ xác nhận', confirmed: 'Đã xác nhận', cancelled: 'Đã hủy' };
+export const SOURCE = { web: 'Website', direct: 'Trực tiếp', airbnb: 'Airbnb', booking: 'Booking.com', other: 'Khác' };

@@ -10,6 +10,7 @@ import { ensureAdmin } from './auth.js';
 import { rateLimit } from './ratelimit.js';
 import { normPhone } from './phone.js';
 import { HOLD_HOURS, startExpiry, expirePending } from './expiry.js';
+import { quote, addDay } from './pricing.js';
 
 const app = express();
 app.set('trust proxy', 1); // sau Traefik, để lấy đúng IP khách
@@ -93,7 +94,8 @@ app.get('/api/rooms', wrap(async (req, res) => {
   if (q.checkIn && q.checkOut) {
     p.push(q.checkIn, q.checkOut);
     where.push(`NOT EXISTS (SELECT 1 FROM bookings b WHERE b.room_id=r.id AND b.status<>'cancelled'
-      AND daterange(b.check_in,b.check_out) && daterange($${p.length - 1}::date,$${p.length}::date))`);
+      AND daterange(b.check_in,b.check_out) && daterange($${p.length - 1}::date,$${p.length}::date))
+      AND NOT EXISTS (SELECT 1 FROM room_days d WHERE d.room_id=r.id AND d.blocked AND d.day >= $${p.length - 1}::date AND d.day < $${p.length}::date)`);
   }
   const order = { price_asc: 'r.price_per_night ASC', price_desc: 'r.price_per_night DESC', capacity: 'r.max_guests DESC' }[q.sort] || 'r.id ASC';
   const { rows } = await pool.query(`SELECT r.* FROM rooms r WHERE ${where.join(' AND ')} ORDER BY ${order}`, p);
@@ -116,7 +118,13 @@ app.get('/api/rooms/:slug', wrap(async (req, res) => {
   const busy = await pool.query(
     `SELECT check_in, check_out FROM bookings WHERE room_id=$1 AND status<>'cancelled' AND check_out >= (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date ORDER BY check_in`,
     [rows[0].id]);
-  res.json({ ...roomDto(rows[0]), booked: busy.rows.map((b) => ({ checkIn: b.check_in, checkOut: b.check_out })) });
+  // ngày chủ nhà khóa hiển thị như đã kín; giá riêng từng ngày trả về để tính tổng tiền
+  const days = await pool.query(
+    `SELECT day, price, blocked FROM room_days WHERE room_id=$1 AND day >= (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AND (blocked OR price IS NOT NULL)`, [rows[0].id]);
+  const booked = busy.rows.map((b) => ({ checkIn: b.check_in, checkOut: b.check_out }));
+  for (const d of days.rows) if (d.blocked) booked.push({ checkIn: d.day, checkOut: addDay(d.day, 1) });
+  const prices = {}; for (const d of days.rows) if (d.price) prices[d.day] = d.price;
+  res.json({ ...roomDto(rows[0]), booked, prices });
 }));
 
 const bookingSchema = z.object({
@@ -146,13 +154,15 @@ app.post('/api/bookings', bookLimit, wrap(async (req, res) => {
   const room = (await pool.query('SELECT * FROM rooms WHERE id=$1 AND active', [d.roomId])).rows[0];
   if (!room) return res.status(404).json({ error: 'Không tìm thấy phòng' });
   if (d.guests > room.max_guests) return res.status(400).json({ error: `Phòng tối đa ${room.max_guests} khách` });
+  const qt = await quote(pool, room, d.checkIn, d.checkOut);
+  if (qt.blocked.length) return res.status(409).json({ error: 'Phòng không nhận đặt trong khoảng ngày này' });
   const code = 'OWL' + crypto.randomBytes(4).toString('hex').toUpperCase();
   try {
     const { rows } = await pool.query(
       `INSERT INTO bookings (code,room_id,check_in,check_out,guests,guest_name,phone,email,note,total_price)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
       [code, room.id, d.checkIn, d.checkOut, d.guests, d.guestName, normPhone(d.phone),
-       d.email || null, d.note || null, n * room.price_per_night]);
+       d.email || null, d.note || null, qt.total]);
     res.status(201).json({ ...bookingDto({ ...rows[0], room_name: room.name, room_slug: room.slug, room_image: room.image_url }) });
   } catch (e) {
     if (e.code === '23P01') return res.status(409).json({ error: 'Phòng đã có người đặt trong khoảng ngày này' });

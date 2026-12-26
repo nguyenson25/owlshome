@@ -148,3 +148,35 @@ CREATE TABLE IF NOT EXISTS chat_messages (
   seen_at    TIMESTAMPTZ
 );
 CREATE INDEX IF NOT EXISTS chat_messages_session_idx ON chat_messages(session_id, id);
+
+-- ===== Giá theo ngày + khóa lịch =====
+-- price NULL = dùng giá mặc định của phòng; blocked = chủ động đóng lịch (không nhận khách đặt online)
+CREATE TABLE IF NOT EXISTS room_days (
+  room_id INTEGER NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+  day     DATE NOT NULL,
+  price   INTEGER CHECK (price IS NULL OR price > 0),
+  blocked BOOLEAN NOT NULL DEFAULT FALSE,
+  PRIMARY KEY (room_id, day)
+);
+
+-- nguồn đơn: web = khách đặt trên website; còn lại do nhân viên/admin nhập thủ công
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS source TEXT NOT NULL DEFAULT 'web';
+DO $$ BEGIN
+  ALTER TABLE bookings ADD CONSTRAINT bookings_source_chk CHECK (source IN ('web','direct','airbnb','booking','other'));
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+-- ===== Việc cần làm =====
+CREATE TABLE IF NOT EXISTS tasks (
+  id         SERIAL PRIMARY KEY,
+  title      TEXT NOT NULL,
+  kind       TEXT NOT NULL DEFAULT 'custom' CHECK (kind IN ('custom','cleaning')),
+  due_date   DATE NOT NULL,
+  booking_id INTEGER REFERENCES bookings(id) ON DELETE CASCADE,
+  room_id    INTEGER REFERENCES rooms(id) ON DELETE SET NULL,
+  done_at    TIMESTAMPTZ,
+  done_by    INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS tasks_one_cleaning ON tasks(booking_id) WHERE kind = 'cleaning';
+CREATE INDEX IF NOT EXISTS tasks_due_idx ON tasks(due_date) WHERE done_at IS NULL;

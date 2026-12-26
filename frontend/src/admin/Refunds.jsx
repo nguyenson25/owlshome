@@ -48,7 +48,7 @@ export default function Refunds() {
               {data.items.length === 0 && <tr><td colSpan="6" className="muted center">Không có yêu cầu nào.</td></tr>}
               {data.items.map((f) => (
                 <tr key={f.id} className={f.seen ? '' : 'is-new'}>
-                  <td><Link className="linkbtn" to={'/admin?q=' + f.bookingCode}><strong>{f.bookingCode}</strong></Link>
+                  <td><Link className="linkbtn" to={'/admin/bookings?q=' + f.bookingCode}><strong>{f.bookingCode}</strong></Link>
                     <div className="muted small">{f.roomName}</div>
                     <div className="muted small">{fmtDate(f.checkIn)} → {fmtDate(f.checkOut)}</div></td>
                   <td>{f.guestName}<div className="muted small">{f.phone}</div></td>

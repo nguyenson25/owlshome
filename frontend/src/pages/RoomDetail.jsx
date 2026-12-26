@@ -29,7 +29,13 @@ export default function RoomDetail() {
   if (!room) return <div className="container page"><p className="muted">Đang tải…</p></div>;
 
   const n = form.checkIn && form.checkOut ? Math.round((new Date(form.checkOut) - new Date(form.checkIn)) / 86400000) : 0;
-  const total = n > 0 ? n * room.pricePerNight : 0;
+  // giá từng đêm: giá riêng của ngày (nếu có) hoặc giá mặc định
+  let total = 0, custom = false;
+  for (let i = 0; i < n; i++) {
+    const day = new Date(new Date(form.checkIn + 'T00:00:00Z').getTime() + i * 86400000).toISOString().slice(0, 10);
+    const pr = room.prices?.[day]; if (pr && pr !== room.pricePerNight) custom = true;
+    total += pr || room.pricePerNight;
+  }
 
   const submit = async (e) => {
     e.preventDefault(); setFormErr('');
@@ -127,7 +133,7 @@ export default function RoomDetail() {
             <p className="center rd__nocharge">Bạn vẫn chưa bị trừ tiền</p>
             {n > 0 && (
               <div className="rd__break">
-                <div><span className="rd__u">{vnd(room.pricePerNight)} × {n} đêm</span><span>{vnd(total)}</span></div>
+                <div><span className="rd__u">{custom ? `${n} đêm (giá theo ngày, TB ${vnd(Math.round(total / n))})` : `${vnd(room.pricePerNight)} × ${n} đêm`}</span><span>{vnd(total)}</span></div>
                 <div className="rd__total"><span>Tổng</span><span>{vnd(total)}</span></div>
               </div>
             )}

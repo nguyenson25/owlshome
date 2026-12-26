@@ -28,6 +28,11 @@ Vào http://localhost/admin. Tài khoản admin đầu tiên được tạo từ
 | Xác nhận / hủy đặt phòng, đánh dấu đã thanh toán | ✅ | ✅ |
 | Bỏ đánh dấu thanh toán | ✅ | ❌ |
 | Khôi phục đơn đã hủy, đưa về “chờ” | ✅ | ❌ |
+| Trang **Hôm nay**: đặt mới, khách đến/đi, việc cần làm (tự có việc “dọn phòng” khi khách trả phòng) | ✅ | ✅ |
+| Thêm đặt phòng ngoài web (gọi điện, Airbnb, Booking.com, trực tiếp) | ✅ | ✅ |
+| Phòng → **Lịch**: đổi giá từng đêm, khóa/mở lịch theo ngày | ✅ | ❌ |
+| Phòng → **Bài đăng**: thêm / sửa / ẩn bài đăng phòng | ✅ | ❌ |
+| **Thu nhập**, **Hiệu suất** (công suất, ADR, RevPAR, tỷ lệ hủy), **Báo cáo** (xuất CSV) | ✅ | ❌ |
 | Xem đơn đồ uống, nhận đơn, giao, hủy | ✅ | ✅ |
 | Khôi phục đơn đồ uống | ✅ | ❌ |
 | Thêm / sửa / ẩn phòng, upload ảnh phòng | ✅ | ❌ |
@@ -35,6 +40,11 @@ Vào http://localhost/admin. Tài khoản admin đầu tiên được tạo từ
 | Tạo, phân quyền, khóa, đặt lại mật khẩu user | ✅ | ❌ |
 
 Mật khẩu lưu bằng bcrypt; token JWT 4 giờ (đổi mật khẩu hoặc “Đăng xuất mọi thiết bị” sẽ vô hiệu token cũ), tự đăng xuất sau 30 phút không thao tác; đăng nhập sai quá 10 lần / 15 phút / IP sẽ bị chặn tạm. Quyền được kiểm tra ở backend (không chỉ ẩn menu).
+
+## Giá theo ngày, khóa lịch, báo cáo
+- Bảng `room_days` lưu giá riêng và trạng thái khóa của từng ngày; không có dòng = dùng giá mặc định của phòng. Tổng tiền đơn đặt trên web được tính theo từng đêm; ngày bị khóa không nhận đặt online và không hiện là phòng trống. Admin vẫn tự nhập được đơn lên ngày đã khóa.
+- Đơn nhập tay có cột `source` (`direct`, `airbnb`, `booking`, `other`; đặt trên web là `web`), không tạo thông báo chuông và không bị tự hủy do quá hạn xác nhận.
+- Báo cáo chia đều tiền của mỗi đơn cho các đêm lưu trú, nên số liệu theo khoảng ngày luôn khớp với lịch. Công suất = đêm bán / đêm có thể bán (ngày khóa mà không có khách thì không tính).
 
 ## Đồ uống & upload ảnh
 - Khách vào `/menu`, chọn món và đặt bằng **mã đặt phòng + số điện thoại**; đơn được gắn với phòng đã đặt (chưa hủy, chưa hết kỳ lưu trú). Tiền tính vào hóa đơn khi trả phòng.

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { aapi, fmtDateTime, STATUS } from './adminApi.js';
+import { aapi, fmtDateTime, STATUS, SOURCE } from './adminApi.js';
+import ManualBooking from './ManualBooking.jsx';
 import { fmtDate, vnd } from '../api.js';
 import { useAuth } from './auth.jsx';
 import Pager from './Pager.jsx';
@@ -22,6 +23,7 @@ export default function Bookings() {
   const [err, setErr] = useState('');
   const [busyId, setBusyId] = useState(null);
   const [refundFor, setRefundFor] = useState(null);
+  const [adding, setAdding] = useState(false);
 
   const seq = useRef(0);
   const load = useCallback(() => {
@@ -61,6 +63,7 @@ export default function Bookings() {
     <>
       <div className="admin-head">
         <h1>Quản lý đặt phòng</h1>
+        <button className="ui-button ui-button--primary" onClick={() => setAdding(true)}>+ Thêm đặt phòng</button>
         <form className="admin-search" onSubmit={(e) => { e.preventDefault(); setSp(text ? { q: text } : {}); }}>
           <input placeholder="Tìm theo mã, tên, số điện thoại…" value={text} onChange={(e) => setText(e.target.value)} />
           <button className="ui-button ui-button--secondary">Tìm</button>
@@ -82,7 +85,7 @@ export default function Bookings() {
               {shown.map((b) => (
                 <tr key={b.id} className={b.seen ? '' : 'is-new'}>
                   <td><strong>{b.code}</strong><div className="muted small">{fmtDateTime(b.createdAt)}</div></td>
-                  <td>{b.roomName}</td>
+                  <td>{b.roomName}{b.source !== 'web' && <div><span className="badge badge--source">{SOURCE[b.source]}</span></div>}</td>
                   <td>{b.guestName}<div className="muted small">{b.phone}{b.email ? ' · ' + b.email : ''}</div>
                     <div className="muted small">{b.guests} khách{b.note ? ` · “${b.note}”` : ''}</div></td>
                   <td>{fmtDate(b.checkIn)} → {fmtDate(b.checkOut)}<div className="muted small">{b.nights} đêm</div></td>
@@ -116,6 +119,7 @@ export default function Bookings() {
           </table>
         </div>
       )}
+      {adding && <ManualBooking onClose={() => setAdding(false)} onSaved={load} />}
       {data && <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={setPage} />}
       {refundFor && <RefundModal mode="request" isAdmin={isAdmin} total={refundFor.totalPrice}
         title={`Hủy & hoàn tiền ${refundFor.code}`}

@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { pool } from './db.js';
 import { expirePending } from './expiry.js';
 import { normPhone } from './phone.js';
+import { quote, nightsOf, addDay } from './pricing.js';
 import { chatAdmin, unreadChats } from './chat.js';
 import { sign, requireAuth, requireRole, loginGuard, hashPassword, checkPassword, DUMMY_HASH } from './auth.js';
 
@@ -25,7 +26,7 @@ const bookingDto = (b) => ({
   phone: b.phone, email: b.email, note: b.note, totalPrice: b.total_price,
   createdAt: b.created_at, roomName: b.room_name, roomSlug: b.room_slug,
   handledBy: b.handled_name || null, handledAt: b.handled_at, seen: !!b.seen_at,
-  paid: !!b.paid_at, paidAt: b.paid_at, paidBy: b.paid_name || null,
+  paid: !!b.paid_at, paidAt: b.paid_at, paidBy: b.paid_name || null, source: b.source,
   cancelReason: b.cancel_reason || null, cancelledAt: b.cancelled_at,
   refund: b.refund_id ? { id: b.refund_id, status: b.refund_status, amount: b.refund_amount, reason: b.refund_reason, note: b.refund_note, byGuest: b.refund_by_guest } : null,
 });
@@ -127,7 +128,9 @@ admin.get('/notifications', wrap(async (req, res) => {
   const at = (x) => new Date(x.kind === 'booking' && x.cancelReason === 'guest' && x.cancelledAt ? x.cancelledAt : x.createdAt);
   const items = [...bk.rows.map((r) => ({ kind: 'booking', ...bookingDto(r) })), ...od.rows.map((r) => ({ kind: 'order', ...orderDto(r) })), ...rf.rows.map((r) => ({ kind: 'refund', ...refundDto(r) }))]
     .map((x) => ({ ...x, activityAt: at(x) })).sort((x, y) => y.activityAt - x.activityAt).slice(0, 10);
-  res.json({ unreadChats: await unreadChats(), unread: cb.rows[0].n + co.rows[0].n + cr.rows[0].n, unreadBookings: cb.rows[0].n, unreadOrders: co.rows[0].n, unreadRefunds: cr.rows[0].n, items });
+  // số yêu cầu hoàn tiền còn chờ duyệt (khác unreadRefunds: không mất đi khi đã bấm "đã đọc")
+  const openRefunds = isAdmin ? (await pool.query("SELECT count(*)::int n FROM refunds WHERE status='requested'")).rows[0].n : 0;
+  res.json({ openRefunds, unreadChats: await unreadChats(), unread: cb.rows[0].n + co.rows[0].n + cr.rows[0].n, unreadBookings: cb.rows[0].n, unreadOrders: co.rows[0].n, unreadRefunds: cr.rows[0].n, items });
 }));
 admin.post('/notifications/read', wrap(async (req, res) => {
   if (req.user.role === 'admin') await pool.query('UPDATE refunds SET seen_at=now() WHERE seen_at IS NULL');
@@ -369,6 +372,239 @@ admin.patch('/rooms/:id', adminOnly, wrap(async (req, res) => {
   res.json(roomDto(rows[0]));
 }));
 
+// ---------- đặt phòng thủ công (khách đặt ngoài web: gọi điện, Airbnb, Booking.com, trực tiếp…)
+const dateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((s) => {
+  const d = new Date(s + 'T00:00:00Z');
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
+}, 'Ngày không hợp lệ');
+const vnToday = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
+const SOURCES = ['direct', 'airbnb', 'booking', 'other'];
+
+admin.post('/bookings', wrap(async (req, res) => {
+  const d = z.object({
+    roomId: z.number().int(), checkIn: dateStr, checkOut: dateStr,
+    guests: z.number().int().min(1).max(50),
+    guestName: z.string().trim().min(2, 'Vui lòng nhập tên khách').max(100),
+    phone: z.string().trim().regex(/^([0-9+\s.-]{8,16})?$/, 'Số điện thoại không hợp lệ').optional(),
+    email: z.string().trim().email().optional().or(z.literal('')),
+    note: z.string().trim().max(500).optional(),
+    source: z.enum(SOURCES).default('direct'),
+    status: z.enum(['confirmed', 'pending']).default('confirmed'),
+    totalPrice: z.number().int().min(0).optional(),
+    paid: z.boolean().default(false),
+  }).parse(req.body);
+  const n = nights(d.checkIn, d.checkOut);
+  if (n < 1) return res.status(400).json({ error: 'Ngày trả phòng phải sau ngày nhận phòng' });
+  if (n > 365) return res.status(400).json({ error: 'Kỳ lưu trú tối đa 365 đêm' });
+  const room = (await pool.query('SELECT * FROM rooms WHERE id=$1', [d.roomId])).rows[0];
+  if (!room) return res.status(404).json({ error: 'Không tìm thấy phòng' });
+  if (d.guests > room.max_guests) return res.status(400).json({ error: `Phòng tối đa ${room.max_guests} khách` });
+  // chủ nhà tự nhập thì không bị chặn bởi ngày đã khóa; chỉ chặn trùng với đơn khác (ràng buộc DB)
+  const total = d.totalPrice ?? (await quote(pool, room, d.checkIn, d.checkOut)).total;
+  const code = 'OWL' + crypto.randomBytes(4).toString('hex').toUpperCase();
+  let id;
+  try {
+    id = (await pool.query(
+      `INSERT INTO bookings (code,room_id,check_in,check_out,guests,guest_name,phone,email,note,total_price,status,source,
+                             seen_at,handled_by,handled_at,paid_at,paid_by)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12, now(),$13,now(),$14,$15) RETURNING id`,
+      [code, room.id, d.checkIn, d.checkOut, d.guests, d.guestName, d.phone ? normPhone(d.phone) : '',
+       d.email || null, d.note || null, total, d.status, d.source, req.user.id,
+       d.paid ? new Date() : null, d.paid ? req.user.id : null])).rows[0].id;
+  } catch (e) {
+    if (e.code === '23P01') return res.status(409).json({ error: 'Phòng đã có đơn khác trong khoảng ngày này' });
+    throw e;
+  }
+  res.status(201).json(bookingDto((await pool.query(`${BOOKING_SELECT} WHERE b.id=$1`, [id])).rows[0]));
+}));
+
+// ---------- giá theo ngày + khóa lịch (admin)
+const rangeQ = z.object({ from: dateStr, to: dateStr });
+admin.get('/rooms/:id/days', adminOnly, wrap(async (req, res) => {
+  const id = z.coerce.number().int().parse(req.params.id);
+  const { from, to } = rangeQ.parse(req.query);
+  const { rows } = await pool.query(
+    'SELECT day, price, blocked FROM room_days WHERE room_id=$1 AND day >= $2::date AND day < $3::date ORDER BY day', [id, from, to]);
+  res.json(rows);
+}));
+
+// đặt giá và/hoặc khóa/mở cho mọi ngày trong [from, to] (gồm cả hai đầu); price = null: về giá mặc định
+admin.put('/rooms/:id/days', adminOnly, wrap(async (req, res) => {
+  const id = z.coerce.number().int().parse(req.params.id);
+  const d = z.object({
+    from: dateStr, to: dateStr,
+    price: z.number().int().min(1000, 'Giá tối thiểu 1.000₫').max(1e9).nullable().optional(),
+    blocked: z.boolean().optional(),
+  }).parse(req.body);
+  if (d.price === undefined && d.blocked === undefined) return res.status(400).json({ error: 'Không có thay đổi nào' });
+  if (d.to < d.from) return res.status(400).json({ error: 'Khoảng ngày không hợp lệ' });
+  if (nights(d.from, d.to) >= 366) return res.status(400).json({ error: 'Chỉ chọn tối đa 366 ngày mỗi lần' });
+  if (!(await pool.query('SELECT 1 FROM rooms WHERE id=$1', [id])).rowCount) return res.status(404).json({ error: 'Không tìm thấy phòng' });
+  const out = await inTx(async (c) => {
+    const days = nightsOf(d.from, addDay(d.to, 1));
+    const ex = new Map((await c.query('SELECT day, price, blocked FROM room_days WHERE room_id=$1 AND day BETWEEN $2::date AND $3::date', [id, d.from, d.to])).rows.map((r) => [r.day, r]));
+    // không khóa ngày đã có khách (đơn còn hiệu lực)
+    const taken = new Set();
+    if (d.blocked === true) {
+      const bk = await c.query(`SELECT check_in, check_out FROM bookings WHERE room_id=$1 AND status<>'cancelled' AND check_in <= $3::date AND check_out > $2::date`, [id, d.from, d.to]);
+      for (const b of bk.rows) for (const x of nightsOf(b.check_in, b.check_out)) taken.add(x);
+    }
+    const keep = [], price = [], blocked = [], drop = [];
+    let skipped = 0;
+    for (const day of days) {
+      if (taken.has(day)) { skipped++; continue; }
+      const cur = ex.get(day);
+      const p = d.price !== undefined ? d.price : cur?.price ?? null;
+      const b = d.blocked !== undefined ? d.blocked : cur?.blocked ?? false;
+      if (p === null && !b) drop.push(day); else { keep.push(day); price.push(p); blocked.push(b); }
+    }
+    if (keep.length) await c.query(
+      `INSERT INTO room_days (room_id, day, price, blocked) SELECT $1, * FROM unnest($2::date[], $3::int[], $4::bool[])
+       ON CONFLICT (room_id, day) DO UPDATE SET price=EXCLUDED.price, blocked=EXCLUDED.blocked`, [id, keep, price, blocked]);
+    if (drop.length) await c.query('DELETE FROM room_days WHERE room_id=$1 AND day = ANY($2::date[])', [id, drop]);
+    return { updated: keep.length + drop.length, skipped };
+  });
+  res.json(out);
+}));
+
+// ---------- hôm nay: đặt mới, khách đến/đi, việc cần làm
+const TASK_SELECT = `SELECT t.*, b.code booking_code, b.guest_name, r.name room_name, u.full_name done_name
+  FROM tasks t LEFT JOIN bookings b ON b.id=t.booking_id LEFT JOIN rooms r ON r.id=COALESCE(t.room_id, b.room_id)
+  LEFT JOIN users u ON u.id=t.done_by`;
+const taskDto = (t) => ({
+  id: t.id, title: t.title, kind: t.kind, dueDate: t.due_date, done: !!t.done_at, doneAt: t.done_at, doneBy: t.done_name || null,
+  bookingCode: t.booking_code || null, guestName: t.guest_name || null, roomName: t.room_name || null,
+});
+
+admin.get('/today', wrap(async (req, res) => {
+  await expirePending().catch(() => {});
+  const t = vnToday();
+  // mỗi đơn có khách trả phòng hôm nay tự có một việc "dọn phòng"
+  await pool.query(
+    `INSERT INTO tasks (title, kind, due_date, booking_id, room_id)
+     SELECT 'Dọn phòng ' || r.name || ' sau khi ' || b.guest_name || ' trả phòng', 'cleaning', b.check_out, b.id, b.room_id
+     FROM bookings b JOIN rooms r ON r.id=b.room_id WHERE b.check_out=$1::date AND b.status<>'cancelled'
+     ON CONFLICT (booking_id) WHERE kind='cleaning' DO NOTHING`, [t]);
+  const isAdmin = req.user.role === 'admin';
+  const [arr, dep, inh, fresh, pend, tasks, drinks, refunds] = await Promise.all([
+    pool.query(`${BOOKING_SELECT} WHERE b.check_in=$1::date AND b.status<>'cancelled' ORDER BY r.name, b.id`, [t]),
+    pool.query(`${BOOKING_SELECT} WHERE b.check_out=$1::date AND b.status<>'cancelled' ORDER BY r.name, b.id`, [t]),
+    pool.query(`SELECT count(*)::int n FROM bookings WHERE status<>'cancelled' AND check_in <= $1::date AND check_out > $1::date`, [t]),
+    pool.query(`${BOOKING_SELECT} WHERE b.source='web' AND b.status<>'cancelled' AND (b.seen_at IS NULL OR b.created_at > now() - interval '24 hours')
+                ORDER BY b.created_at DESC LIMIT 20`),
+    pool.query(`SELECT count(*)::int n FROM bookings WHERE status='pending'`),
+    pool.query(`${TASK_SELECT} WHERE (t.booking_id IS NULL OR b.status<>'cancelled') AND (
+        (t.done_at IS NULL AND t.due_date <= $1::date + 7) OR (t.done_at IS NOT NULL AND (t.done_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date = $1::date))
+      ORDER BY (t.done_at IS NOT NULL), t.due_date, t.id`, [t]),
+    pool.query(`SELECT count(*)::int n FROM drink_orders WHERE status='new'`),
+    isAdmin ? pool.query(`SELECT count(*)::int n FROM refunds WHERE status='requested'`) : { rows: [{ n: 0 }] },
+  ]);
+  const all = tasks.rows.map(taskDto);
+  res.json({
+    date: t,
+    arrivals: arr.rows.map(bookingDto), departures: dep.rows.map(bookingDto), inHouse: inh.rows[0].n,
+    newBookings: fresh.rows.map(bookingDto), pendingCount: pend.rows[0].n,
+    newOrders: drinks.rows[0].n, openRefunds: refunds.rows[0].n,
+    tasks: all.filter((x) => !x.done && x.dueDate <= t), upcomingTasks: all.filter((x) => !x.done && x.dueDate > t),
+    doneTasks: all.filter((x) => x.done),
+  });
+}));
+
+admin.post('/tasks', wrap(async (req, res) => {
+  const d = z.object({
+    title: z.string().trim().min(2, 'Vui lòng nhập nội dung việc cần làm').max(200),
+    dueDate: dateStr, bookingId: z.number().int().optional(), roomId: z.number().int().optional(),
+  }).parse(req.body);
+  let roomId = d.roomId ?? null;
+  if (d.bookingId) {
+    const b = (await pool.query('SELECT room_id FROM bookings WHERE id=$1', [d.bookingId])).rows[0];
+    if (!b) return res.status(404).json({ error: 'Không tìm thấy đặt phòng' });
+    roomId = b.room_id;
+  }
+  const id = (await pool.query(
+    'INSERT INTO tasks (title, due_date, booking_id, room_id, created_by) VALUES ($1,$2,$3,$4,$5) RETURNING id',
+    [d.title, d.dueDate, d.bookingId ?? null, roomId, req.user.id])).rows[0].id;
+  res.status(201).json(taskDto((await pool.query(`${TASK_SELECT} WHERE t.id=$1`, [id])).rows[0]));
+}));
+admin.patch('/tasks/:id', wrap(async (req, res) => {
+  const id = z.coerce.number().int().parse(req.params.id);
+  const { done } = z.object({ done: z.boolean() }).parse(req.body);
+  const r = await pool.query('UPDATE tasks SET done_at=$2, done_by=$3 WHERE id=$1', [id, done ? new Date() : null, done ? req.user.id : null]);
+  if (!r.rowCount) return res.status(404).json({ error: 'Không tìm thấy công việc' });
+  res.json(taskDto((await pool.query(`${TASK_SELECT} WHERE t.id=$1`, [id])).rows[0]));
+}));
+admin.delete('/tasks/:id', wrap(async (req, res) => {
+  const id = z.coerce.number().int().parse(req.params.id);
+  const r = await pool.query(`DELETE FROM tasks WHERE id=$1 AND kind='custom'`, [id]);
+  if (!r.rowCount) return res.status(404).json({ error: 'Không xóa được (việc dọn phòng tự động chỉ có thể đánh dấu hoàn thành)' });
+  res.json({ ok: true });
+}));
+
+// ---------- thu nhập / hiệu suất / báo cáo (admin)
+// Doanh thu của một đơn được chia đều cho các đêm lưu trú, nên báo cáo theo khoảng ngày luôn khớp với lịch.
+admin.get('/reports', adminOnly, wrap(async (req, res) => {
+  const { from, to } = rangeQ.parse(req.query);
+  if (to < from) return res.status(400).json({ error: 'Khoảng ngày không hợp lệ' });
+  const days = nights(from, to) + 1;
+  if (days > 366) return res.status(400).json({ error: 'Báo cáo tối đa 366 ngày' });
+  const [rooms, nl, blk, bk, rf, dr] = await Promise.all([
+    pool.query('SELECT id, name, active FROM rooms ORDER BY id'),
+    pool.query(`SELECT b.room_id, b.status, b.source, g::date AS day, b.total_price::float8 / (b.check_out - b.check_in) AS rev, (b.paid_at IS NOT NULL) AS paid
+      FROM bookings b CROSS JOIN LATERAL generate_series(b.check_in::timestamp, (b.check_out - 1)::timestamp, interval '1 day') g
+      WHERE b.status <> 'cancelled' AND b.check_in <= $2::date AND b.check_out > $1::date AND g::date BETWEEN $1::date AND $2::date`, [from, to]),
+    // ngày khóa mà không có khách ở: không tính là phòng có thể bán
+    pool.query(`SELECT d.room_id, d.day FROM room_days d WHERE d.blocked AND d.day BETWEEN $1::date AND $2::date
+      AND NOT EXISTS (SELECT 1 FROM bookings b WHERE b.room_id=d.room_id AND b.status<>'cancelled' AND d.day >= b.check_in AND d.day < b.check_out)`, [from, to]),
+    pool.query(`SELECT status, source, count(*)::int n, COALESCE(sum(total_price),0)::float8 amount,
+        avg(check_out - check_in)::float8 avg_nights, avg(guests)::float8 avg_guests
+      FROM bookings WHERE check_in BETWEEN $1::date AND $2::date GROUP BY status, source`, [from, to]),
+    pool.query(`SELECT COALESCE(sum(amount),0)::float8 n FROM refunds WHERE status='approved' AND (decided_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date BETWEEN $1::date AND $2::date`, [from, to]),
+    pool.query(`SELECT COALESCE(sum(total_price),0)::float8 n FROM drink_orders WHERE status='delivered' AND (created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date BETWEEN $1::date AND $2::date`, [from, to]),
+  ]);
+  const confirmed = nl.rows.filter((r) => r.status === 'confirmed');
+  const pendingRevenue = nl.rows.filter((r) => r.status === 'pending').reduce((s, r) => s + r.rev, 0);
+  const series = new Map(nightsOf(from, addDay(to, 1)).map((day) => [day, { day, revenue: 0, paid: 0, nights: 0, available: 0 }]));
+  const perRoom = new Map(rooms.rows.map((r) => [r.id, { id: r.id, name: r.name, active: r.active, revenue: 0, paid: 0, nights: 0, blocked: 0 }]));
+  const perSource = new Map();
+  for (const r of confirmed) {
+    const s = series.get(r.day), p = perRoom.get(r.room_id);
+    s.revenue += r.rev; s.nights++; p.revenue += r.rev; p.nights++;
+    if (r.paid) { s.paid += r.rev; p.paid += r.rev; }
+    const so = perSource.get(r.source) || { source: r.source, nights: 0, revenue: 0 }; so.nights++; so.revenue += r.rev; perSource.set(r.source, so);
+  }
+  // phòng đang ẩn chỉ tính vào số đêm bán được nếu trong kỳ vẫn có khách ở
+  const sellable = new Set([...perRoom.values()].filter((p) => p.active || p.nights).map((p) => p.id));
+  for (const s of series.values()) s.available = sellable.size;
+  for (const r of blk.rows) if (sellable.has(r.room_id)) { series.get(r.day).available--; perRoom.get(r.room_id).blocked++; }
+  const roomsOut = [...perRoom.values()].filter((p) => sellable.has(p.id)).map((p) => {
+    const available = days - p.blocked;
+    return { id: p.id, name: p.name, revenue: Math.round(p.revenue), paid: Math.round(p.paid), nights: p.nights, available,
+      occupancy: available ? p.nights / available : 0, adr: p.nights ? Math.round(p.revenue / p.nights) : 0 };
+  });
+  const sum = (k) => roomsOut.reduce((s, r) => s + r[k], 0);
+  const revenue = confirmed.reduce((s, r) => s + r.rev, 0), paid = confirmed.filter((r) => r.paid).reduce((s, r) => s + r.rev, 0);
+  const nightsSold = confirmed.length, available = sum('available');
+  const by = (st) => bk.rows.filter((r) => r.status === st);
+  const cnt = (rows) => rows.reduce((s, r) => s + r.n, 0);
+  const totalBookings = cnt(bk.rows), cancelled = cnt(by('cancelled'));
+  const live = bk.rows.filter((r) => r.status !== 'cancelled'), liveN = cnt(live);
+  const wavg = (k) => liveN ? live.reduce((s, r) => s + r[k] * r.n, 0) / liveN : 0;
+  res.json({
+    from, to, days,
+    summary: {
+      revenue: Math.round(revenue), paid: Math.round(paid), unpaid: Math.round(revenue - paid), pending: Math.round(pendingRevenue),
+      refunded: Math.round(rf.rows[0].n), drinks: Math.round(dr.rows[0].n),
+      nights: nightsSold, available, occupancy: available ? nightsSold / available : 0,
+      adr: nightsSold ? Math.round(revenue / nightsSold) : 0, revpar: available ? Math.round(revenue / available) : 0,
+      bookings: totalBookings, confirmed: cnt(by('confirmed')), pendingBookings: cnt(by('pending')), cancelled,
+      cancelRate: totalBookings ? cancelled / totalBookings : 0, avgNights: wavg('avg_nights'), avgGuests: wavg('avg_guests'),
+    },
+    series: [...series.values()].map((s) => ({ ...s, revenue: Math.round(s.revenue), paid: Math.round(s.paid) })),
+    rooms: roomsOut.sort((a, b) => b.revenue - a.revenue),
+    sources: [...perSource.values()].map((s) => ({ ...s, revenue: Math.round(s.revenue) })).sort((a, b) => b.revenue - a.revenue),
+  });
+}));
+
 // ---------- người dùng (chỉ admin)
 admin.get('/users', adminOnly, wrap(async (_req, res) => {
   res.json((await pool.query('SELECT * FROM users ORDER BY id')).rows.map(userDto));
@@ -508,4 +744,10 @@ admin.patch('/menu/:id', adminOnly, wrap(async (req, res) => {
     if (e.code === '23505') return res.status(409).json({ error: 'Đã có món trùng tên' });
     throw e;
   }
+}));
+
+// danh sách phòng rút gọn cho form nhập đặt phòng (nhân viên cũng dùng được)
+admin.get('/room-options', wrap(async (_req, res) => {
+  const { rows } = await pool.query('SELECT id, name, max_guests, active, price_per_night FROM rooms ORDER BY active DESC, id');
+  res.json(rows.map((r) => ({ id: r.id, name: r.name, maxGuests: r.max_guests, active: r.active, pricePerNight: r.price_per_night })));
 }));

@@ -182,3 +182,84 @@
 .adm .chatp__go:disabled{opacity:.35;cursor:default}
 .adm .chatp__err{margin:0;padding:6px 22px;color:#c13515;font-size:13px}
 @media (max-width:760px){.adm .chatp__grid{grid-template-columns:1fr;height:auto}.adm .chatp__side{max-height:220px;border-right:0;border-bottom:1px solid var(--line-2)}.adm .chatp__main{height:60vh}}
+
+/* ===== Hôm nay ===== */
+.adm .tstats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;margin:8px 0 24px}
+.adm .tstat{display:flex;flex-direction:column;gap:4px;padding:18px 20px;border:1px solid var(--line-2);border-radius:16px;background:#fff;color:var(--ink)}
+.adm a.tstat:hover{background:#f7f7f7}
+.adm .tstat strong{font-size:32px;line-height:1;letter-spacing:-.02em}
+.adm .tstat span{font-size:13px;color:var(--ink-2)}
+.adm .tstat--hot{border-color:#e0245e;box-shadow:inset 0 0 0 1px #e0245e}.adm .tstat--hot strong{color:#e0245e}
+.adm .tgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:20px;align-items:start}
+.adm .tcol{display:grid;gap:20px;min-width:0}
+.adm .tsec{margin:0;padding:22px;gap:12px}
+.adm .tsec h2{margin:0;display:flex;align-items:center;gap:10px}
+.adm .tsec__n{display:inline-grid;place-items:center;min-width:24px;height:24px;padding:0 8px;border-radius:12px;background:#f0f0f0;font-size:13px;font-weight:700}
+.adm .tlist,.adm .ttasks{list-style:none;margin:0;padding:0}
+.adm .tlist__row{display:flex;justify-content:space-between;gap:14px;padding:12px 0;border-top:1px solid var(--line)}
+.adm .tlist__row:first-child{border-top:0}
+.adm .tlist__main{min-width:0}
+.adm .tlist__side{display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex:none}
+.adm .talerts{display:grid;gap:8px}
+.adm .talert{padding:10px 14px;border-radius:10px;background:#fdf0d9;color:#8a4b08;font-size:14px;font-weight:600}
+.adm .ttask{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line)}
+.adm .ttask:first-child{border-top:0}
+.adm .ttask label{display:flex;gap:10px;align-items:flex-start;cursor:pointer;font-size:15px}
+.adm .ttask input{width:18px;height:18px;margin-top:2px;flex:none}
+.adm .ttask.is-done label>span{text-decoration:line-through;color:var(--ink-2)}
+.adm .ttask__meta{display:block}.adm .ttask__late{color:#c13515}
+.adm .tadd{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+.adm .tadd input{min-height:40px;border:1px solid #b0b0b0;border-radius:8px;padding:0 12px;font:inherit}
+.adm .tadd input:first-child{flex:1;min-width:200px}
+.adm .badge--source{background:#eef0ff;color:#3b3fa8}
+
+/* ===== Lịch: chọn ngày, giá riêng, khóa ===== */
+.adm .rcal__day.is-pick{cursor:pointer}
+.adm .rcal__day.is-pick:hover{border-color:var(--ink)}
+.adm .rcal__day.is-selected{background:#eaf4fb;border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.adm .rcal__price.is-custom{color:#b45309;font-weight:700}
+.adm .rcal__day.is-blocked{background:repeating-linear-gradient(135deg,#f3f3f3 0 8px,#e8e8e8 8px 16px);color:#6a6a6a}
+.adm .rcal__lock{font-weight:600}
+.adm .dot--blocked{background:#8c8c8c}
+.adm .rcal__sel input{width:100%;min-height:44px;border:1px solid #b0b0b0;border-radius:8px;padding:0 12px;font:inherit;margin-top:4px}
+
+/* ===== Bài đăng ===== */
+.adm .listings{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:20px}
+.adm .listing{border:1px solid var(--line-2);border-radius:16px;overflow:hidden;background:#fff;display:flex;flex-direction:column}
+.adm .listing img{width:100%;aspect-ratio:3/2;object-fit:cover;display:block}
+.adm .listing.is-off img{filter:grayscale(1);opacity:.7}
+.adm .listing__body{padding:16px 18px 18px}
+
+/* ===== Thu nhập / Hiệu suất / Báo cáo ===== */
+.adm .period{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:8px 0 20px}
+.adm .period__custom{display:flex;align-items:center;gap:8px}
+.adm .period__custom input{min-height:40px;border:1px solid #b0b0b0;border-radius:8px;padding:0 10px;font:inherit}
+.adm .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px;margin-bottom:20px}
+.adm .tile{display:flex;flex-direction:column;gap:4px;padding:18px 20px;border:1px solid var(--line-2);border-radius:16px;background:#fff}
+.adm .tile__l{font-size:13px;color:var(--ink-2)}
+.adm .tile__v{font-size:26px;letter-spacing:-.02em;line-height:1.15}
+.adm .tile__s{font-size:12.5px;color:var(--ink-2)}
+.adm .tile--ok .tile__v{color:#15803d}.adm .tile--warn .tile__v{color:#b45309}
+.adm .tiles+.tsec,.adm .tsec+.tsec,.adm .tsec+.tgrid{margin-top:20px}
+.adm .chart{width:100%;height:auto;display:block}
+.adm .chart__t{font-size:11px;fill:#6a6a6a}
+.adm .legend{display:flex;gap:16px;font-size:13px;color:var(--ink-2)}
+.adm .legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px}
+.adm .hbar{display:grid;grid-template-columns:minmax(120px,220px) 1fr minmax(200px,auto);gap:14px;align-items:center;padding:8px 0}
+.adm .hbar__t{height:12px;border-radius:6px;background:#f0f0f0;overflow:hidden}
+.adm .hbar__f{height:100%;background:#e0245e;border-radius:6px}
+.adm .hbar__n{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.adm .hbar__v{font-size:13px;color:var(--ink-2)}
+.adm .tr-total td{font-weight:700;background:#fafafa}
+@media(max-width:760px){.adm .tgrid{grid-template-columns:1fr}.adm .tlist__row{flex-direction:column}.adm .tlist__side{align-items:flex-start;flex-direction:row;flex-wrap:wrap}.adm .hbar{grid-template-columns:1fr}}
+.adm .admin-nav{flex-wrap:wrap}
+
+/* menu Báo cáo dạng sổ xuống */
+.adm .navmenu{position:relative}
+.adm .navmenu__btn{display:inline-flex;align-items:center;gap:6px;border:0;background:none;font:inherit;font-weight:600;font-size:14px;padding:10px 16px;border-radius:22px;cursor:pointer;color:inherit}
+.adm .navmenu__btn:hover,.adm .navmenu__btn.active{background:#f7f7f7;color:var(--ink)}
+.adm .navmenu__btn.active{box-shadow:inset 0 0 0 1px var(--ink)}
+.adm .navmenu__list{position:absolute;left:0;top:calc(100% + 6px);min-width:180px;background:#fff;border-radius:14px;box-shadow:0 8px 28px #0003;padding:8px 0;z-index:60}
+.adm .navmenu__list a{display:block;padding:11px 18px;border-radius:0;box-shadow:none!important;font-weight:500}
+.adm .navmenu__list a:hover{background:#f7f7f7}
+.adm .navmenu__list a.active{font-weight:700;background:#f7f7f7}

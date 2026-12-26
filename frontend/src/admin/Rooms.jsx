@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { aapi, OCCUPANCY, STATUS } from './adminApi.js';
 import ImageField from './ImageField.jsx';
+import ManualBooking from './ManualBooking.jsx';
+import { addDays } from './dates.js';
 import { vnd, fmtDate } from '../api.js';
 
 const EMPTY = { name: '', type: 'Nguyên căn', location: '', description: '', pricePerNight: 1000000, maxGuests: 2, beds: 1, areaM2: '', amenities: '', imageUrl: '/images/placeholder.svg', active: true };
@@ -21,6 +23,13 @@ function RoomCalendar({ room, onEdit, onToggle }) {
   const [bookings, setBookings] = useState(null);
   const [pick, setPick] = useState(null);
   const [cur, setCur] = useState(`${nowY}-${nowM}`);
+  const [dayInfo, setDayInfo] = useState({});      // giá riêng / khóa theo ngày
+  const [range, setRange] = useState(null);  // ngày đang chọn {a, b} (b >= a)
+  const [price, setPrice] = useState('');
+  const [msg, setMsg] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [ver, setVer] = useState(0);
   const scroller = useRef(null);
   const months = useMemo(() => Array.from({ length: count }, (_, i) => { const d = new Date(Date.UTC(nowY, nowM + i, 1)); return { y: d.getUTCFullYear(), m: d.getUTCMonth() }; }), [count]);
   const from = ymd(new Date(Date.UTC(nowY, nowM, 1))), to = ymd(new Date(Date.UTC(nowY, nowM + count, 1)));
@@ -28,8 +37,27 @@ function RoomCalendar({ room, onEdit, onToggle }) {
   useEffect(() => {
     let live = true;
     aapi.roomBookings(room.id, from, to).then((b) => live && setBookings(b)).catch(() => live && setBookings([]));
+    aapi.roomDays(room.id, from, to).then((r) => live && setDayInfo(Object.fromEntries(r.map((x) => [x.day, x])))).catch(() => {});
     return () => { live = false; };
-  }, [room.id, from, to]);
+  }, [room.id, from, to, ver]);
+
+  // chọn ngày: bấm một ngày, bấm tiếp ngày thứ hai để chọn cả khoảng; bấm lại ngày đã chọn để bỏ
+  const clickDay = (date) => {
+    setMsg(null); setPick(null);
+    if (!range || range.a !== range.b) return setRange({ a: date, b: date });
+    if (date === range.a) return setRange(null);
+    setRange(date < range.a ? { a: date, b: range.a } : { a: range.a, b: date });
+  };
+  const inRange = (date) => range && date >= range.a && date <= range.b;
+  const selDays = useMemo(() => { const o = []; if (range) for (let d = range.a; d <= range.b; d = addDays(d, 1)) o.push(d); return o; }, [range]);
+  const allBlocked = selDays.length > 0 && selDays.every((d) => dayInfo[d]?.blocked);
+  const apply = async (body, ok) => {
+    setBusy(true); setMsg(null);
+    try {
+      const r = await aapi.setRoomDays(room.id, { from: range.a, to: range.b, ...body });
+      setMsg({ ok: true, t: ok + (r.skipped ? ` (bỏ qua ${r.skipped} ngày đã có khách)` : '') }); setVer((v) => v + 1);
+    } catch (ex) { setMsg({ ok: false, t: ex.message }); } finally { setBusy(false); }
+  };
 
   const byDay = useMemo(() => {
     const m = {};
@@ -60,6 +88,7 @@ function RoomCalendar({ room, onEdit, onToggle }) {
             <span><i className="dot dot--pending" /> Chờ xác nhận</span>
             <span><i className="dot dot--confirmed" /> Đã xác nhận</span>
             <span><i className="dot dot--paid" /> Đã thanh toán</span>
+            <span><i className="dot dot--blocked" /> Đã khóa</span>
           </div>
         </div>
         <div className="rcal__wds">{WEEK.map((w) => <div key={w}>{w}</div>)}</div>
@@ -94,10 +123,15 @@ function RoomCalendar({ room, onEdit, onToggle }) {
                       if (!d) return <div key={'e' + c} />;
                       const date = ymd(new Date(Date.UTC(y, m, d)));
                       const past = date < t;
+                      const dd = dayInfo[date]; const blocked = !!dd?.blocked && !byDay[date];
                       return (
-                        <div key={date} className={'rcal__day' + (past ? ' is-past' : '') + (date === t ? ' is-today' : '')}>
+                        <div key={date} role="button" tabIndex={past ? -1 : 0} aria-label={`Ngày ${fmtDate(date)}${blocked ? ', đã khóa' : ''}`}
+                          onClick={() => !past && clickDay(date)} onKeyDown={(e) => !past && (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), clickDay(date))}
+                          className={'rcal__day' + (past ? ' is-past' : ' is-pick') + (date === t ? ' is-today' : '') + (blocked ? ' is-blocked' : '') + (inRange(date) ? ' is-selected' : '')}>
                           <span className="rcal__n">{past ? <s>{d}</s> : d}</span>
-                          {!byDay[date] && <span className="rcal__price">{vnd(room.pricePerNight)}</span>}
+                          {!byDay[date] && (blocked
+                            ? <span className="rcal__price rcal__lock">🔒 Đã khóa</span>
+                            : <span className={'rcal__price' + (dd?.price ? ' is-custom' : '')}>{vnd(dd?.price ?? room.pricePerNight)}</span>)}
                         </div>
                       );
                     })}
@@ -130,6 +164,28 @@ function RoomCalendar({ room, onEdit, onToggle }) {
           <button className="ui-button ui-button--secondary btn-sm" onClick={onEdit}>Sửa phòng</button>
           <button className="ui-button ui-button--secondary btn-sm" onClick={onToggle}>{room.active ? 'Ẩn phòng' : 'Hiện phòng'}</button>
         </div>
+        {range && !sel && (
+          <div className="rcal__sec rcal__sel">
+            <div className="result__head"><h3 style={{ margin: 0 }}>{range.a === range.b ? fmtDate(range.a) : `${fmtDate(range.a)} → ${fmtDate(range.b)}`}</h3>
+              <button className="linkbtn small" onClick={() => { setRange(null); setMsg(null); }}>Bỏ chọn</button></div>
+            <p className="muted small" style={{ margin: '4px 0 12px' }}>{selDays.length} đêm đã chọn{allBlocked ? ' · đang khóa' : ''}</p>
+            <label className="small">Giá mỗi đêm (₫)
+              <input type="number" min="1000" step="1000" placeholder={`Mặc định ${vnd(room.pricePerNight)}`} value={price} onChange={(e) => setPrice(e.target.value)} />
+            </label>
+            <div className="row" style={{ margin: '10px 0' }}>
+              <button className="ui-button ui-button--primary btn-sm" disabled={busy || !(Number(price) >= 1000)} onClick={() => apply({ price: Number(price) }, 'Đã cập nhật giá')}>Áp dụng giá</button>
+              <button className="ui-button ui-button--secondary btn-sm" disabled={busy} onClick={() => { setPrice(''); apply({ price: null }, 'Đã về giá mặc định'); }}>Về giá mặc định</button>
+            </div>
+            <div className="row">
+              {allBlocked
+                ? <button className="ui-button ui-button--secondary btn-sm" disabled={busy} onClick={() => apply({ blocked: false }, 'Đã mở lại lịch')}>Mở lại lịch</button>
+                : <button className="ui-button ui-button--secondary btn-sm" disabled={busy} onClick={() => apply({ blocked: true }, 'Đã khóa lịch')}>Khóa lịch</button>}
+              <button className="ui-button ui-button--secondary btn-sm" onClick={() => setAdding(true)}>+ Thêm đặt phòng</button>
+            </div>
+            <p className="muted small" style={{ margin: '10px 0 0' }}>Ngày khóa sẽ không nhận khách đặt trên website và không hiện là phòng trống.</p>
+            {msg && <p className={'notice ' + (msg.ok ? 'notice--ok' : 'notice--danger')} style={{ marginTop: 10 }}>{msg.t}</p>}
+          </div>
+        )}
         {sel ? (
           <div className="rcal__sec">
             <button className="linkbtn" onClick={() => setPick(null)}>← Quay lại</button>
@@ -143,10 +199,11 @@ function RoomCalendar({ room, onEdit, onToggle }) {
             <p className="muted" style={{ margin: '4px 0' }}>{sel.paid ? 'Đã thanh toán' : 'Chưa thanh toán'}</p>
             <p className="muted" style={{ margin: '4px 0' }}>{sel.phone}{sel.email ? ' · ' + sel.email : ''}</p>
             {sel.note && <p className="muted small">“{sel.note}”</p>}
-            <p><Link className="linkbtn" to={'/admin?q=' + sel.code}>Mở trong Quản lý đặt phòng →</Link></p>
+            <p><Link className="linkbtn" to={'/admin/bookings?q=' + sel.code}>Mở trong Quản lý đặt phòng →</Link></p>
           </div>
         ) : (
           <>
+            {!range && <div className="rcal__sec"><p className="muted small" style={{ margin: 0 }}>💡 Bấm vào một ngày (hoặc hai ngày để chọn cả khoảng) để đổi giá, khóa lịch hoặc thêm đặt phòng.</p>{msg && <p className="notice notice--ok" style={{ marginTop: 8 }}>{msg.t}</p>}</div>}
             <div className="rcal__sec">
               <h4>Mức giá</h4>
               <p className="muted">{vnd(room.pricePerNight)} / đêm</p>
@@ -177,15 +234,20 @@ function RoomCalendar({ room, onEdit, onToggle }) {
           </>
         )}
       </aside>
+      {adding && range && <ManualBooking roomId={room.id} checkIn={range.a} checkOut={addDays(range.b, 1)} onClose={() => setAdding(false)}
+        onSaved={() => { setRange(null); setVer((v) => v + 1); setMsg({ ok: true, t: 'Đã thêm đặt phòng' }); }} />}
     </div>
   );
 }
 
-export default function Rooms() {
+export default function Rooms({ view = 'calendar' }) {
+  const nav = useNavigate();
+  const loc = useLocation();
   const [rows, setRows] = useState(null);
   const [err, setErr] = useState('');
-  const [sel, setSel] = useState(null);
+  const [sel, setSel] = useState(loc.state?.roomId ?? null);
   const [edit, setEdit] = useState(null); // null | {id?, ...form}
+  const tab = view;
   const load = () => aapi.rooms().then(setRows).catch((e) => setErr(e.message));
   useEffect(() => { load(); }, []);
 
@@ -210,10 +272,40 @@ export default function Rooms() {
 
   return (
     <>
-      <h1 className="sr-only">Quản lý phòng</h1>
+      <h1 className="sr-only">{view === 'listings' ? 'Bài đăng' : 'Lịch phòng'}</h1>
       {err && !edit && <p className="notice notice--danger">{err}</p>}
       {!rows && !err && <p className="muted">Đang tải…</p>}
-      {rows && (
+      {rows && tab === 'listings' && (
+        <>
+          <div className="admin-head" style={{ marginBottom: 12 }}>
+            <p className="muted" style={{ margin: 0 }}>{rows.length} bài đăng · {rows.filter((r) => r.active).length} đang hiển thị trên website</p>
+            <button className="ui-button ui-button--primary" onClick={() => { setErr(''); setEdit(EMPTY); }}>+ Thêm bài đăng</button>
+          </div>
+          <div className="listings">
+            {rows.map((r) => (
+              <article key={r.id} className={'listing' + (r.active ? '' : ' is-off')}>
+                <img src={r.imageUrl} alt="" loading="lazy" />
+                <div className="listing__body">
+                  <div className="result__head">
+                    <h3 style={{ margin: 0 }}>{r.name}</h3>
+                    <span className={'badge ' + (r.active ? 'badge--confirmed' : 'badge--cancelled')}>{r.active ? 'Đang hiển thị' : 'Đang ẩn'}</span>
+                  </div>
+                  <p className="muted small" style={{ margin: '2px 0 8px' }}>{r.type} · {r.location}</p>
+                  <p style={{ margin: '0 0 4px' }}><strong>{vnd(r.pricePerNight)}</strong> <span className="muted">/ đêm</span></p>
+                  <p className="muted small" style={{ margin: 0 }}>{r.maxGuests} khách · {r.beds} giường{r.areaM2 ? ` · ${r.areaM2} m²` : ''}</p>
+                  <p className="muted small" style={{ margin: '4px 0 0' }}>{OCCUPANCY[r.occupancy.state]}{r.occupancy.state !== 'free' ? ` · ${r.occupancy.guestName}` : ''}</p>
+                  <div className="row" style={{ marginTop: 12 }}>
+                    <button className="ui-button ui-button--secondary btn-sm" onClick={() => { setErr(''); setEdit(toForm(r)); }}>Sửa bài đăng</button>
+                    <button className="ui-button ui-button--secondary btn-sm" onClick={() => toggle(r)}>{r.active ? 'Ẩn' : 'Hiện'}</button>
+                    <button className="ui-button ui-button--ghost btn-sm" onClick={() => nav('/admin/rooms', { state: { roomId: r.id } })}>Xem lịch</button>
+                  </div>
+                </div>
+              </article>
+            ))}
+          </div>
+        </>
+      )}
+      {rows && tab === 'calendar' && (
         <div className="rcal">
           <nav className="rcal__rail" aria-label="Danh sách phòng">
             {rows.map((r) => (
@@ -223,7 +315,6 @@ export default function Rooms() {
                 {r.occupancy.state !== 'free' && <i className={'rcal__badge dot dot--' + (r.occupancy.state === 'paid' ? 'paid' : 'pending')} />}
               </button>
             ))}
-            <button className="rcal__add" onClick={() => { setErr(''); setEdit(EMPTY); }} title="Thêm phòng" aria-label="Thêm phòng">+</button>
           </nav>
           {room && <RoomCalendar key={room.id} room={room}
             onEdit={() => { setErr(''); setEdit(toForm(room)); }} onToggle={() => toggle(room)} />}

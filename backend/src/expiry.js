@@ -12,7 +12,7 @@ export async function expirePending(force = false) {
   last = Date.now();
   const { rowCount } = await pool.query(
     `UPDATE bookings SET status='cancelled', cancel_reason='expired', cancelled_at=now(), seen_at=COALESCE(seen_at, now())
-     WHERE status='pending' AND paid_at IS NULL
+     WHERE status='pending' AND paid_at IS NULL AND source='web'
        AND GREATEST(created_at, COALESCE(handled_at, created_at)) < now() - make_interval(hours => $1::int)`,
     [HOLD_HOURS]);
   return rowCount;

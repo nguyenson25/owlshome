@@ -24,6 +24,7 @@ export default function Bell() {
     }
     prevChat.current = d.unreadChats;
     window.dispatchEvent(new CustomEvent('chat-unread', { detail: d.unreadChats }));
+    window.dispatchEvent(new CustomEvent('refunds-open', { detail: d.openRefunds || 0 }));
     prev.current = d.unread;
     setData(d);
     document.title = ((d.unread + d.unreadChats) ? `(${d.unread + d.unreadChats}) ` : '') + 'Quản trị · Owl’s Night';
@@ -71,14 +72,14 @@ export default function Bell() {
             </button>
           ) : b.status === 'cancelled' && b.cancelReason === 'guest' ? (
             <button key={'b' + b.id} className={'bell__item' + (b.seen ? '' : ' is-unread')}
-              onClick={() => { setOpen(false); nav('/admin?q=' + b.code); }}>
+              onClick={() => { setOpen(false); nav('/admin/bookings?q=' + b.code); }}>
               <span>❌ <strong>{b.guestName}</strong> đã hủy <strong>{b.roomName}</strong></span>
               <span className="muted small">{fmtDate(b.checkIn)} → {fmtDate(b.checkOut)} · {b.code}</span>
               <span className="muted small">{fmtDateTime(b.activityAt)}</span>
             </button>
           ) : (
             <button key={'b' + b.id} className={'bell__item' + (b.seen ? '' : ' is-unread')}
-              onClick={() => { setOpen(false); nav('/admin?q=' + b.code); }}>
+              onClick={() => { setOpen(false); nav('/admin/bookings?q=' + b.code); }}>
               <span>🛏️ <strong>{b.guestName}</strong> đặt <strong>{b.roomName}</strong></span>
               <span className="muted small">{fmtDate(b.checkIn)} → {fmtDate(b.checkOut)} · {b.code}</span>
               <span className="muted small">{fmtDateTime(b.createdAt)}</span>
