@@ -274,3 +274,23 @@
 .adm .gal__mv button{width:24px;height:24px;border-radius:50%;border:0;background:rgba(255,255,255,.9);cursor:pointer;font-size:12px}
 .adm .listing__n{position:absolute;right:10px;top:10px;background:rgba(0,0,0,.65);color:#fff;border-radius:12px;padding:3px 10px;font-size:12px}
 .adm .listing{position:relative}
+
+/* chọn tháng của lịch */
+.adm .rcal__title-wrap{position:relative}
+.adm button.rcal__title{border:0;background:none;padding:0;font-family:inherit;color:inherit}
+.adm button.rcal__title:hover .rcal__title-text{text-decoration:underline;text-underline-offset:6px}
+.adm .mpick{position:absolute;left:0;top:calc(100% + 10px);z-index:30;width:320px;background:#fff;border-radius:16px;box-shadow:0 8px 28px #0003;padding:16px}
+.adm .mpick__head{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+.adm .mpick__head strong{font-size:18px}
+.adm .mpick__head button{width:34px;height:34px;border-radius:50%;border:1px solid var(--line-2);background:#fff;cursor:pointer;font-size:18px;line-height:1}
+.adm .mpick__head button:hover:not(:disabled){background:#f7f7f7}
+.adm .mpick__head button:disabled{opacity:.3;cursor:default}
+.adm .mpick__grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.adm .mpick__grid button{padding:12px 0;border-radius:10px;border:1px solid var(--line-2);background:#fff;font:inherit;font-size:14px;cursor:pointer}
+.adm .mpick__grid button:hover:not(:disabled){border-color:var(--ink)}
+.adm .mpick__grid button:disabled{opacity:.3;cursor:default}
+.adm .mpick__grid button.is-now{box-shadow:inset 0 0 0 1px #e0245e;color:#e0245e;font-weight:600}
+.adm .mpick__grid button.is-cur{background:var(--ink);color:#fff;border-color:var(--ink)}
+.adm .mpick__today{margin-top:12px;width:100%;padding:10px;border:0;background:#f7f7f7;border-radius:10px;font:inherit;font-weight:600;cursor:pointer}
+.adm .mpick__note{margin:10px 0 0;text-align:center}
+@media(max-width:700px){.adm .mpick{width:min(320px,calc(100vw - 48px))}}

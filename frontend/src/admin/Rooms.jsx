@@ -19,7 +19,12 @@ const Chev = () => <svg width="14" height="14" viewBox="0 0 24 24" fill="none" s
 
 function RoomCalendar({ room, onEdit, onToggle }) {
   const t = todayVN(); const nowY = +t.slice(0, 4), nowM = +t.slice(5, 7) - 1;
+  const nowIdx = nowY * 12 + nowM, MIN_IDX = nowIdx - 24, MAX_IDX = nowIdx + 24; // chọn được ±2 năm quanh hiện tại
+  const [startIdx, setStartIdx] = useState(nowIdx); // tháng đầu tiên đang hiển thị
   const [count, setCount] = useState(6);
+  const [picker, setPicker] = useState(false);
+  const [pickYear, setPickYear] = useState(nowY);
+  const pickBox = useRef(null);
   const [bookings, setBookings] = useState(null);
   const [pick, setPick] = useState(null);
   const [cur, setCur] = useState(`${nowY}-${nowM}`);
@@ -31,8 +36,22 @@ function RoomCalendar({ room, onEdit, onToggle }) {
   const [adding, setAdding] = useState(false);
   const [ver, setVer] = useState(0);
   const scroller = useRef(null);
-  const months = useMemo(() => Array.from({ length: count }, (_, i) => { const d = new Date(Date.UTC(nowY, nowM + i, 1)); return { y: d.getUTCFullYear(), m: d.getUTCMonth() }; }), [count]);
-  const from = ymd(new Date(Date.UTC(nowY, nowM, 1))), to = ymd(new Date(Date.UTC(nowY, nowM + count, 1)));
+  const months = useMemo(() => Array.from({ length: count }, (_, i) => { const x = startIdx + i; return { y: Math.floor(x / 12), m: x % 12 }; }), [startIdx, count]);
+  const from = ymd(new Date(Date.UTC(Math.floor(startIdx / 12), startIdx % 12, 1))), to = ymd(new Date(Date.UTC(Math.floor(startIdx / 12), (startIdx % 12) + count, 1)));
+  useEffect(() => {
+    if (!picker) return;
+    const close = (e) => { if (pickBox.current && !pickBox.current.contains(e.target)) setPicker(false); };
+    const esc = (e) => e.key === 'Escape' && setPicker(false);
+    document.addEventListener('mousedown', close); document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', esc); };
+  }, [picker]);
+  // chuyển tới một tháng: dựng lại cửa sổ 6 tháng bắt đầu từ tháng đó
+  const goMonth = (idx) => {
+    idx = Math.min(Math.max(idx, MIN_IDX), MAX_IDX);
+    setStartIdx(idx); setCount(Math.min(6, MAX_IDX - idx + 1)); setCur(`${Math.floor(idx / 12)}-${idx % 12}`); setPicker(false);
+    requestAnimationFrame(() => scroller.current?.scrollTo({ top: 0 }));
+  };
+  const earlier = () => { const k = Math.min(6, startIdx - MIN_IDX); if (k > 0) { setStartIdx(startIdx - k); setCount(count + k); } };
 
   useEffect(() => {
     let live = true;
@@ -77,13 +96,35 @@ function RoomCalendar({ room, onEdit, onToggle }) {
     <div className="rcal__body">
       <section className="rcal__cal">
         <div className="rcal__top">
-          <label className="rcal__title">
-            <select aria-label="Chuyển tới tháng" value={cur} onChange={(e) => { setCur(e.target.value); jump(e.target.value); }}>
-              {months.map(({ y, m }) => <option key={y + '-' + m} value={`${y}-${m}`}>{monthLabel(y, m, nowY)}</option>)}
-            </select>
-            <span className="rcal__title-text">{(([y, m]) => monthLabel(+y, +m, nowY))(cur.split('-'))}</span>
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg>
-          </label>
+          <div className="rcal__title-wrap" ref={pickBox}>
+            <button type="button" className="rcal__title" aria-haspopup="dialog" aria-expanded={picker} aria-label="Chọn tháng"
+              onClick={() => { setPickYear(+cur.split('-')[0]); setPicker(!picker); }}>
+              <span className="rcal__title-text">{(([y, m]) => monthLabel(+y, +m, nowY))(cur.split('-'))}</span>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg>
+            </button>
+            {picker && (
+              <div className="mpick" role="dialog" aria-label="Chọn tháng">
+                <div className="mpick__head">
+                  <button type="button" aria-label="Năm trước" disabled={(pickYear - 1) * 12 + 11 < MIN_IDX} onClick={() => setPickYear(pickYear - 1)}>‹</button>
+                  <strong>{pickYear}</strong>
+                  <button type="button" aria-label="Năm sau" disabled={(pickYear + 1) * 12 > MAX_IDX} onClick={() => setPickYear(pickYear + 1)}>›</button>
+                </div>
+                <div className="mpick__grid">
+                  {Array.from({ length: 12 }, (_, m) => {
+                    const idx = pickYear * 12 + m;
+                    return (
+                      <button key={m} type="button" disabled={idx < MIN_IDX || idx > MAX_IDX}
+                        className={(idx === nowIdx ? 'is-now ' : '') + (cur === `${pickYear}-${m}` ? 'is-cur' : '')} onClick={() => goMonth(idx)}>
+                        Tháng {m + 1}
+                      </button>
+                    );
+                  })}
+                </div>
+                <button type="button" className="mpick__today" onClick={() => goMonth(nowIdx)}>Về tháng hiện tại</button>
+                <p className="muted small mpick__note">Xem được từ {monthLabel(Math.floor(MIN_IDX / 12), MIN_IDX % 12, 0)} đến {monthLabel(Math.floor(MAX_IDX / 12), MAX_IDX % 12, 0)}.</p>
+              </div>
+            )}
+          </div>
           <div className="rcal__legend">
             <span><i className="dot dot--pending" /> Chờ xác nhận</span>
             <span><i className="dot dot--confirmed" /> Đã xác nhận</span>
@@ -93,6 +134,7 @@ function RoomCalendar({ room, onEdit, onToggle }) {
         </div>
         <div className="rcal__wds">{WEEK.map((w) => <div key={w}>{w}</div>)}</div>
         <div className="rcal__scroll" ref={scroller}>
+          {startIdx > MIN_IDX && <button className="ui-button ui-button--secondary" style={{ margin: '4px 0 12px' }} onClick={earlier}>↑ Xem các tháng trước</button>}
           {months.map(({ y, m }) => {
             const first = new Date(Date.UTC(y, m, 1));
             const days = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
@@ -125,9 +167,9 @@ function RoomCalendar({ room, onEdit, onToggle }) {
                       const past = date < t;
                       const dd = dayInfo[date]; const blocked = !!dd?.blocked && !byDay[date];
                       return (
-                        <div key={date} role="button" tabIndex={past ? -1 : 0} aria-label={`Ngày ${fmtDate(date)}${blocked ? ', đã khóa' : ''}`}
-                          onClick={() => !past && clickDay(date)} onKeyDown={(e) => !past && (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), clickDay(date))}
-                          className={'rcal__day' + (past ? ' is-past' : ' is-pick') + (date === t ? ' is-today' : '') + (blocked ? ' is-blocked' : '') + (inRange(date) ? ' is-selected' : '')}>
+                        <div key={date} role="button" tabIndex={0} aria-label={`Ngày ${fmtDate(date)}${blocked ? ', đã khóa' : ''}`}
+                          onClick={() => clickDay(date)} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), clickDay(date))}
+                          className={'rcal__day' + (past ? ' is-past' : '') + ' is-pick' + (date === t ? ' is-today' : '') + (blocked ? ' is-blocked' : '') + (inRange(date) ? ' is-selected' : '')}>
                           <span className="rcal__n">{past ? <s>{d}</s> : d}</span>
                           {!byDay[date] && (blocked
                             ? <span className="rcal__price rcal__lock">🔒 Đã khóa</span>
@@ -154,7 +196,7 @@ function RoomCalendar({ room, onEdit, onToggle }) {
               </div>
             );
           })}
-          {count < 12 && <button className="ui-button ui-button--secondary" style={{ margin: '8px 0 24px' }} onClick={() => setCount(Math.min(12, count + 6))}>Xem thêm tháng</button>}
+          {startIdx + count - 1 < MAX_IDX && <button className="ui-button ui-button--secondary" style={{ margin: '8px 0 24px' }} onClick={() => setCount(Math.min(MAX_IDX - startIdx + 1, count + 6))}>Xem thêm tháng</button>}
         </div>
       </section>
 
