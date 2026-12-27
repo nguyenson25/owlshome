@@ -1,6 +1,29 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { api, vnd, fmtDate, addDays, todayStr } from '../api.js';
+import Receipt from '../components/Receipt.jsx';
+
+// ảnh bìa + ảnh phụ: ảnh lớn, nút trước/sau và dải ảnh nhỏ
+function Gallery({ room }) {
+  const imgs = room.images?.length ? room.images : [room.imageUrl];
+  const [i, setI] = useState(0);
+  const go = (d) => setI((i + d + imgs.length) % imgs.length);
+  return (
+    <div className="gal" onKeyDown={(e) => imgs.length > 1 && (e.key === 'ArrowLeft' ? go(-1) : e.key === 'ArrowRight' && go(1))}>
+      <img className="detail__img rd__img" src={imgs[i]} alt={`${room.name} – ảnh ${i + 1}`} />
+      {imgs.length > 1 && (
+        <>
+          <button className="gal__nav gal__nav--prev" onClick={() => go(-1)} aria-label="Ảnh trước">‹</button>
+          <button className="gal__nav gal__nav--next" onClick={() => go(1)} aria-label="Ảnh sau">›</button>
+          <span className="gal__count">{i + 1} / {imgs.length}</span>
+          <div className="gal__thumbs">
+            {imgs.map((u, k) => <button key={u + k} className={k === i ? 'is-active' : ''} onClick={() => setI(k)} aria-label={`Xem ảnh ${k + 1}`}><img src={u} alt="" loading="lazy" /></button>)}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
 
 export default function RoomDetail() {
   const { slug } = useParams();
@@ -14,6 +37,7 @@ export default function RoomDetail() {
   const [busy, setBusy] = useState(false);
   const [formErr, setFormErr] = useState('');
   const [done, setDone] = useState(null);
+  const [showReceipt, setShowReceipt] = useState(false);
 
   useEffect(() => {
     api.room(slug).then((r) => { setRoom(r); setForm((f) => ({ ...f, guests: String(Math.min(Math.max(Number(f.guests) || 1, 1), r.maxGuests)) })); document.title = `${r.name} · Owl’s Night Homestay`; }).catch((e) => setErr(e.message));
@@ -61,7 +85,9 @@ export default function RoomDetail() {
           <div><dt>Tổng dự kiến</dt><dd>{vnd(done.totalPrice)}</dd></div>
           <div><dt>Trạng thái</dt><dd>Chờ xác nhận{done.holdUntil && <> · giữ đến {new Date(done.holdUntil).toLocaleString('vi-VN')}</>}</dd></div>
         </dl>
+        <button className="ui-button ui-button--secondary" onClick={() => setShowReceipt(true)}>Xem biên nhận</button>
         <Link to="/booking/lookup" className="ui-button ui-button--primary">Tra cứu đặt phòng</Link>
+        {showReceipt && <Receipt booking={done} onClose={() => setShowReceipt(false)} />}
       </div>
     </div>
   );
@@ -73,7 +99,7 @@ export default function RoomDetail() {
   return (
     <div className="container page rd">
       <Link to="/stays" className="muted small">← Quay lại danh sách</Link>
-      <img className="detail__img rd__img" src={room.imageUrl} alt={room.name} />
+      <Gallery room={room} />
       <div className="detail">
         <div>
           <h1 className="rd__title">{room.name}</h1>

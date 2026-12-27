@@ -263,3 +263,14 @@
 .adm .navmenu__list a{display:block;padding:11px 18px;border-radius:0;box-shadow:none!important;font-weight:500}
 .adm .navmenu__list a:hover{background:#f7f7f7}
 .adm .navmenu__list a.active{font-weight:700;background:#f7f7f7}
+
+/* ===== Thư viện ảnh bài đăng ===== */
+.adm .gal{display:grid;gap:8px}
+.adm .gal__grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:10px}
+.adm .gal__item{position:relative;aspect-ratio:1;border-radius:10px;overflow:hidden;border:1px solid var(--line-2)}
+.adm .gal__item img{width:100%;height:100%;object-fit:cover;display:block}
+.adm .gal__x{position:absolute;top:4px;right:4px;width:24px;height:24px;border-radius:50%;border:0;background:rgba(0,0,0,.65);color:#fff;cursor:pointer;line-height:1;font-size:14px}
+.adm .gal__mv{position:absolute;left:4px;bottom:4px;display:flex;gap:4px}
+.adm .gal__mv button{width:24px;height:24px;border-radius:50%;border:0;background:rgba(255,255,255,.9);cursor:pointer;font-size:12px}
+.adm .listing__n{position:absolute;right:10px;top:10px;background:rgba(0,0,0,.65);color:#fff;border-radius:12px;padding:3px 10px;font-size:12px}
+.adm .listing{position:relative}

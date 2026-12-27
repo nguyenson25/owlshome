@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { aapi, OCCUPANCY, STATUS } from './adminApi.js';
-import ImageField from './ImageField.jsx';
+import ImageField, { GalleryField } from './ImageField.jsx';
 import ManualBooking from './ManualBooking.jsx';
 import { addDays } from './dates.js';
 import { vnd, fmtDate } from '../api.js';
 
-const EMPTY = { name: '', type: 'Nguyên căn', location: '', description: '', pricePerNight: 1000000, maxGuests: 2, beds: 1, areaM2: '', amenities: '', imageUrl: '/images/placeholder.svg', active: true };
+const EMPTY = { name: '', type: 'Nguyên căn', location: '', description: '', pricePerNight: 1000000, maxGuests: 2, beds: 1, areaM2: '', amenities: '', imageUrl: '/images/placeholder.svg', images: [], active: true };
 
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -251,7 +251,7 @@ export default function Rooms({ view = 'calendar' }) {
   const load = () => aapi.rooms().then(setRows).catch((e) => setErr(e.message));
   useEffect(() => { load(); }, []);
 
-  const toForm = (r) => ({ ...r, areaM2: r.areaM2 ?? '', amenities: r.amenities.join(', ') });
+  const toForm = (r) => ({ ...r, areaM2: r.areaM2 ?? '', amenities: r.amenities.join(', '), images: r.images || [] });
   const save = async (e) => {
     e.preventDefault(); setErr('');
     const b = {
@@ -259,10 +259,15 @@ export default function Rooms({ view = 'calendar' }) {
       pricePerNight: Number(edit.pricePerNight), maxGuests: Number(edit.maxGuests), beds: Number(edit.beds),
       areaM2: edit.areaM2 === '' ? null : Number(edit.areaM2),
       amenities: edit.amenities.split(',').map((s) => s.trim()).filter(Boolean),
-      imageUrl: edit.imageUrl, active: edit.active,
+      imageUrl: edit.imageUrl, images: edit.images || [], active: edit.active,
     };
     try { edit.id ? await aapi.updateRoom(edit.id, b) : await aapi.createRoom(b); setEdit(null); load(); }
     catch (ex) { setErr(ex.message); }
+  };
+  const remove = async (r) => {
+    if (!confirm(`Xóa vĩnh viễn bài đăng “${r.name}”? Không thể hoàn tác.`)) return;
+    setErr('');
+    try { await aapi.deleteRoom(r.id); load(); } catch (ex) { setErr(ex.message); }
   };
   const toggle = async (r) => { try { await aapi.updateRoom(r.id, { active: !r.active }); load(); } catch (ex) { setErr(ex.message); } };
   const set = (k) => (e) => setEdit({ ...edit, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
@@ -285,6 +290,7 @@ export default function Rooms({ view = 'calendar' }) {
             {rows.map((r) => (
               <article key={r.id} className={'listing' + (r.active ? '' : ' is-off')}>
                 <img src={r.imageUrl} alt="" loading="lazy" />
+                {r.images?.length > 0 && <span className="listing__n">{r.images.length + 1} ảnh</span>}
                 <div className="listing__body">
                   <div className="result__head">
                     <h3 style={{ margin: 0 }}>{r.name}</h3>
@@ -298,6 +304,7 @@ export default function Rooms({ view = 'calendar' }) {
                     <button className="ui-button ui-button--secondary btn-sm" onClick={() => { setErr(''); setEdit(toForm(r)); }}>Sửa bài đăng</button>
                     <button className="ui-button ui-button--secondary btn-sm" onClick={() => toggle(r)}>{r.active ? 'Ẩn' : 'Hiện'}</button>
                     <button className="ui-button ui-button--ghost btn-sm" onClick={() => nav('/admin/rooms', { state: { roomId: r.id } })}>Xem lịch</button>
+                    <button className="ui-button ui-button--ghost btn-sm" style={{ color: '#c13515' }} onClick={() => remove(r)}>Xóa</button>
                   </div>
                 </div>
               </article>
@@ -334,7 +341,8 @@ export default function Rooms({ view = 'calendar' }) {
             <label>Số giường<input type="number" min="1" required value={edit.beds} onChange={set('beds')} /></label>
             <label>Diện tích m² (tùy chọn)<input type="number" min="1" value={edit.areaM2} onChange={set('areaM2')} /></label>
             <label style={{ gridColumn: '1/-1' }}>Tiện ích (cách nhau bằng dấu phẩy)<input value={edit.amenities} onChange={set('amenities')} /></label>
-            <div style={{ gridColumn: '1/-1' }}><ImageField value={edit.imageUrl} onChange={(url) => setEdit({ ...edit, imageUrl: url })} label="Ảnh phòng" /></div>
+            <div style={{ gridColumn: '1/-1' }}><ImageField value={edit.imageUrl} onChange={(url) => setEdit({ ...edit, imageUrl: url })} label="Ảnh bìa" /></div>
+            <div style={{ gridColumn: '1/-1' }}><GalleryField value={edit.images || []} onChange={(images) => setEdit({ ...edit, images })} /></div>
             <label className="check" style={{ gridColumn: '1/-1' }}><input type="checkbox" checked={edit.active} onChange={set('active')} /> Hiển thị trên website</label>
             {err && <p className="notice notice--danger" style={{ gridColumn: '1/-1' }}>{err}</p>}
             <div className="row" style={{ gridColumn: '1/-1' }}>

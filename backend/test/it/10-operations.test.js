@@ -141,3 +141,41 @@ test('thông báo: openRefunds đếm yêu cầu hoàn tiền chờ duyệt và 
   assert.equal((await adm.get('/api/admin/notifications')).body.openRefunds, before + 1);
   assert.equal((await staff.get('/api/admin/notifications')).body.openRefunds, 0);
 });
+
+test('xóa bài đăng: phòng chưa có đơn xóa được (kèm ảnh/giá/khóa), đã có đơn thì 409; chỉ admin', async () => {
+  const empty = await makeRoom(adm);
+  await adm.put(`/api/admin/rooms/${empty.id}/days`, { from: addDays(vnToday(), 3), to: addDays(vnToday(), 4), blocked: true });
+  assert.equal((await adm.delete('/api/admin/rooms/' + empty.id)).status, 200);
+  assert.ok(!(await adm.get('/api/admin/rooms')).body.some((x) => x.id === empty.id));
+  assert.equal((await client().get('/api/rooms/' + empty.slug)).status, 404);
+  assert.equal((await adm.delete('/api/admin/rooms/' + empty.id)).status, 404);
+  const used = await makeRoom(adm); const m = await manual(used);
+  const r = await adm.delete('/api/admin/rooms/' + used.id); assert.equal(r.status, 409); assert.match(r.body.error, /ẩn/);
+  await adm.patch(`/api/admin/bookings/${m.body.id}/status`, { status: 'cancelled' });
+  assert.equal((await adm.delete('/api/admin/rooms/' + used.id)).status, 409, 'đơn đã hủy vẫn là lịch sử');
+  const staff = await makeStaff(adm); assert.equal((await staff.delete('/api/admin/rooms/' + used.id)).status, 403);
+});
+
+test('nhiều ảnh bài đăng: lưu đúng thứ tự, thay thế hoàn toàn, giới hạn 10, trang công khai có ảnh bìa + ảnh phụ', async () => {
+  const r = await makeRoom(adm, { images: ['/images/hero.png', '/images/placeholder.svg'] });
+  assert.deepEqual(r.images, ['/images/hero.png', '/images/placeholder.svg']);
+  let pub = (await client().get('/api/rooms/' + r.slug)).body;
+  assert.deepEqual(pub.images, [r.imageUrl, '/images/hero.png', '/images/placeholder.svg']);
+  const u = await adm.patch('/api/admin/rooms/' + r.id, { images: ['/images/logo.png'] }); assert.deepEqual(u.body.images, ['/images/logo.png']);
+  assert.deepEqual((await adm.get('/api/admin/rooms')).body.find((x) => x.id === r.id).images, ['/images/logo.png']);
+  await adm.patch('/api/admin/rooms/' + r.id, { name: 'Đổi tên không mất ảnh' });
+  assert.deepEqual((await adm.get('/api/admin/rooms')).body.find((x) => x.id === r.id).images, ['/images/logo.png']);
+  await adm.patch('/api/admin/rooms/' + r.id, { images: [] });
+  assert.deepEqual((await client().get('/api/rooms/' + r.slug)).body.images, [r.imageUrl]);
+  assert.equal((await adm.patch('/api/admin/rooms/' + r.id, { images: Array(11).fill('/images/hero.png') })).status, 400);
+  assert.equal((await adm.patch('/api/admin/rooms/' + r.id, { images: ['javascript:alert(1)'] })).status, 400);
+});
+
+test('biên nhận: tra cứu công khai trả đủ thông tin phòng (ảnh, địa chỉ) và admin cũng có', async () => {
+  const r = await makeRoom(adm); const b = await book(client(), r);
+  const l = await client().post('/api/bookings/lookup', { code: b.body.code, phone: b.phone });
+  assert.equal(l.body.room.location, r.location); assert.equal(l.body.room.imageUrl, r.imageUrl);
+  assert.equal(b.body.room.location, r.location);
+  const a = (await adm.get('/api/admin/bookings?q=' + b.body.code)).body.items[0];
+  assert.equal(a.roomLocation, r.location); assert.equal(a.roomImage, r.imageUrl);
+});

@@ -24,7 +24,7 @@ const bookingDto = (b) => ({
   id: b.id, code: b.code, status: b.status, checkIn: b.check_in, checkOut: b.check_out,
   nights: nights(b.check_in, b.check_out), guests: b.guests, guestName: b.guest_name,
   phone: b.phone, email: b.email, note: b.note, totalPrice: b.total_price,
-  createdAt: b.created_at, roomName: b.room_name, roomSlug: b.room_slug,
+  createdAt: b.created_at, roomName: b.room_name, roomSlug: b.room_slug, roomImage: b.room_image, roomLocation: b.room_location,
   handledBy: b.handled_name || null, handledAt: b.handled_at, seen: !!b.seen_at,
   paid: !!b.paid_at, paidAt: b.paid_at, paidBy: b.paid_name || null, source: b.source,
   cancelReason: b.cancel_reason || null, cancelledAt: b.cancelled_at,
@@ -57,7 +57,7 @@ const menuDto = (m) => ({
   imageUrl: m.image_url, available: m.available, sortOrder: m.sort_order,
 });
 
-const BOOKING_SELECT = `SELECT b.*, r.name room_name, r.slug room_slug, u.full_name handled_name, p.full_name paid_name,
+const BOOKING_SELECT = `SELECT b.*, r.name room_name, r.slug room_slug, r.image_url room_image, r.location room_location, u.full_name handled_name, p.full_name paid_name,
   rf.id refund_id, rf.status refund_status, rf.amount refund_amount, rf.reason refund_reason, rf.decision_note refund_note, rf.by_guest refund_by_guest
   FROM bookings b JOIN rooms r ON r.id=b.room_id
   LEFT JOIN users u ON u.id=b.handled_by LEFT JOIN users p ON p.id=b.paid_by
@@ -293,6 +293,17 @@ admin.patch('/refunds/:id', adminOnly, wrap(async (req, res) => {
 // ---------- phòng (chỉ admin)
 const slugify = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'd')
   .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'phong';
+const imageUrl = z.string().trim().min(1).max(500).refine((u) => u.startsWith('/') || /^https?:\/\//.test(u), 'Đường dẫn ảnh không hợp lệ');
+// ảnh phụ của bài đăng (ngoài ảnh bìa): thay toàn bộ theo đúng thứ tự gửi lên
+const loadImages = async (c, ids) => {
+  const { rows } = await c.query('SELECT room_id, url FROM room_images WHERE room_id = ANY($1::int[]) ORDER BY sort_order, id', [ids]);
+  const m = new Map(); for (const r of rows) m.set(r.room_id, [...(m.get(r.room_id) || []), r.url]);
+  return m;
+};
+const saveImages = async (c, id, urls) => {
+  await c.query('DELETE FROM room_images WHERE room_id=$1', [id]);
+  if (urls.length) await c.query('INSERT INTO room_images (room_id, url, sort_order) SELECT $1, u, o - 1 FROM unnest($2::text[]) WITH ORDINALITY t(u, o)', [id, urls]);
+};
 const roomSchema = z.object({
   name: z.string().trim().min(2).max(100),
   type: z.string().trim().min(1).max(50),
@@ -303,7 +314,8 @@ const roomSchema = z.object({
   beds: z.number().int().min(1).max(50),
   areaM2: z.number().int().positive().nullable().optional(),
   amenities: z.array(z.string().trim().min(1).max(40)).max(30),
-  imageUrl: z.string().trim().min(1).max(500).refine((u) => u.startsWith('/') || /^https?:\/\//.test(u), 'Đường dẫn ảnh không hợp lệ'),
+  imageUrl: imageUrl,
+  images: z.array(imageUrl).max(10, 'Tối đa 10 ảnh phụ').optional(),
   active: z.boolean(),
 });
 const COL = { name: 'name', type: 'type', location: 'location', description: 'description',
@@ -334,7 +346,8 @@ admin.get('/rooms', adminOnly, wrap(async (_req, res) => {
     by.get(b.room_id).push({ code: b.code, guestName: b.guest_name, phone: b.phone, checkIn: b.check_in, checkOut: b.check_out,
       status: b.status, paid: !!b.paid_at, inStay: b.in_stay });
   }
-  res.json(rows.map((r) => ({ ...roomDto(r), stays: by.get(r.id) || [] })));
+  const imgs = await loadImages(pool, rows.map((r) => r.id));
+  res.json(rows.map((r) => ({ ...roomDto(r), images: imgs.get(r.id) || [], stays: by.get(r.id) || [] })));
 }));
 
 // lịch phòng: các đơn còn hiệu lực giao với khoảng [from, to)
@@ -352,24 +365,43 @@ admin.post('/rooms', adminOnly, wrap(async (req, res) => {
   const base = slugify(d.name);
   let slug = base;
   for (let i = 2; (await pool.query('SELECT 1 FROM rooms WHERE slug=$1', [slug])).rowCount; i++) slug = `${base}-${i}`;
-  const { rows } = await pool.query(
-    `INSERT INTO rooms (slug,name,type,location,description,price_per_night,max_guests,beds,area_m2,amenities,image_url,active)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *`,
-    [slug, d.name, d.type, d.location, d.description, d.pricePerNight, d.maxGuests, d.beds,
-     d.areaM2 ?? null, d.amenities, d.imageUrl, d.active]);
-  res.status(201).json(roomDto(rows[0]));
+  const room = await inTx(async (c) => {
+    const { rows } = await c.query(
+      `INSERT INTO rooms (slug,name,type,location,description,price_per_night,max_guests,beds,area_m2,amenities,image_url,active)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *`,
+      [slug, d.name, d.type, d.location, d.description, d.pricePerNight, d.maxGuests, d.beds,
+       d.areaM2 ?? null, d.amenities, d.imageUrl, d.active]);
+    await saveImages(c, rows[0].id, d.images || []);
+    return rows[0];
+  });
+  res.status(201).json({ ...roomDto(room), images: d.images || [] });
 }));
 
 admin.patch('/rooms/:id', adminOnly, wrap(async (req, res) => {
   const id = z.coerce.number().int().parse(req.params.id);
   const d = roomSchema.partial().parse(req.body);
   const keys = Object.keys(d).filter((k) => COL[k]);
-  if (!keys.length) return res.status(400).json({ error: 'Không có dữ liệu để cập nhật' });
-  const set = keys.map((k, i) => `${COL[k]}=$${i + 1}`).join(', ');
-  const { rows } = await pool.query(
-    `UPDATE rooms SET ${set} WHERE id=$${keys.length + 1} RETURNING *`, [...keys.map((k) => d[k]), id]);
-  if (!rows[0]) return res.status(404).json({ error: 'Không tìm thấy phòng' });
-  res.json(roomDto(rows[0]));
+  if (!keys.length && d.images === undefined) return res.status(400).json({ error: 'Không có dữ liệu để cập nhật' });
+  const room = await inTx(async (c) => {
+    const { rows } = keys.length
+      ? await c.query(`UPDATE rooms SET ${keys.map((k, i) => `${COL[k]}=$${i + 1}`).join(', ')} WHERE id=$${keys.length + 1} RETURNING *`, [...keys.map((k) => d[k]), id])
+      : await c.query('SELECT * FROM rooms WHERE id=$1', [id]);
+    if (!rows[0]) return null;
+    if (d.images !== undefined) await saveImages(c, id, d.images);
+    return rows[0];
+  });
+  if (!room) return res.status(404).json({ error: 'Không tìm thấy phòng' });
+  res.json({ ...roomDto(room), images: (await loadImages(pool, [id])).get(id) || [] });
+}));
+
+// xóa bài đăng: chỉ khi phòng chưa từng có đơn đặt (đơn cũ cần giữ cho báo cáo/hóa đơn); nếu đã có đơn thì ẩn bài đăng
+admin.delete('/rooms/:id', adminOnly, wrap(async (req, res) => {
+  const id = z.coerce.number().int().parse(req.params.id);
+  if (!(await pool.query('SELECT 1 FROM rooms WHERE id=$1', [id])).rowCount) return res.status(404).json({ error: 'Không tìm thấy phòng' });
+  const n = (await pool.query('SELECT count(*)::int n FROM bookings WHERE room_id=$1', [id])).rows[0].n;
+  if (n) return res.status(409).json({ error: `Phòng đã có ${n} đơn đặt nên không thể xóa (cần giữ lịch sử và báo cáo). Hãy ẩn bài đăng thay vì xóa.` });
+  await pool.query('DELETE FROM rooms WHERE id=$1', [id]);
+  res.json({ ok: true });
 }));
 
 // ---------- đặt phòng thủ công (khách đặt ngoài web: gọi điện, Airbnb, Booking.com, trực tiếp…)

@@ -57,6 +57,7 @@ export const aapi = {
   roomBookings: (id, from, to) => areq(`/rooms/${id}/bookings?from=${from}&to=${to}`),
   createRoom: (b) => areq('/rooms', json('POST', b)),
   updateRoom: (id, b) => areq('/rooms/' + id, json('PATCH', b)),
+  deleteRoom: (id) => areq('/rooms/' + id, { method: 'DELETE' }),
   orders: (q = {}) => areq('/orders?' + new URLSearchParams(Object.entries(q).filter(([, v]) => v))),
   setOrderStatus: (id, status) => areq(`/orders/${id}/status`, json('PATCH', { status })),
   menu: () => areq('/menu'),

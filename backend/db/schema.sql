@@ -180,3 +180,12 @@ CREATE TABLE IF NOT EXISTS tasks (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS tasks_one_cleaning ON tasks(booking_id) WHERE kind = 'cleaning';
 CREATE INDEX IF NOT EXISTS tasks_due_idx ON tasks(due_date) WHERE done_at IS NULL;
+
+-- ===== Nhiều ảnh cho bài đăng (ảnh bìa vẫn là rooms.image_url) =====
+CREATE TABLE IF NOT EXISTS room_images (
+  id         SERIAL PRIMARY KEY,
+  room_id    INTEGER NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+  url        TEXT NOT NULL,
+  sort_order INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS room_images_room_idx ON room_images(room_id, sort_order, id);

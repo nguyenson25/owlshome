@@ -209,3 +209,35 @@ select:focus,.card input:focus,.card textarea:focus{outline:2px solid var(--colo
 .imgfield__row{display:flex;gap:16px;align-items:center}
 .imgfield__row img{width:140px;height:105px;object-fit:cover;border-radius:12px;border:1px solid var(--color-border)}
 .imgfield__empty{width:140px;height:105px;border-radius:12px;border:1px dashed var(--color-border);display:grid;place-items:center;font-size:12px;color:var(--color-text-muted)}
+
+/* ===== Biên nhận đặt phòng (khách + quản trị) ===== */
+.receipt-overlay{position:fixed;inset:0;z-index:200;background:rgba(0,0,0,.55);overflow:auto;display:flex;justify-content:center;align-items:flex-start;padding:24px 12px}
+.receipt{width:min(480px,100%);background:#fff;color:#222;border-radius:16px;padding:28px 28px 24px;box-shadow:0 12px 40px rgba(0,0,0,.3);font-family:var(--font-body,system-ui,sans-serif)}
+.receipt__logo{height:34px;display:block;margin-bottom:22px}
+.receipt__title{margin:0 0 4px;font-size:24px;line-height:1.2;font-weight:700;font-family:inherit;color:#222}
+.receipt__sub{margin:0 0 16px;font-size:14px;color:#555}
+.receipt__hero{width:100%;aspect-ratio:3/2;object-fit:cover;border-radius:4px;display:block}
+.receipt__room{display:flex;flex-direction:column;gap:2px;padding:14px 0;border-bottom:1px solid #e6e6e6}
+.receipt__room strong{font-size:18px;font-weight:500}
+.receipt__small{font-size:13px;color:#555;display:block}
+.receipt__dates{display:flex;justify-content:space-between;gap:12px;padding:14px 0;border-bottom:1px solid #e6e6e6}
+.receipt__dates>div{display:flex;flex-direction:column;gap:1px}
+.receipt__end{text-align:right}
+.receipt__day,.receipt__date{font-size:19px;line-height:1.25;font-weight:400}
+.receipt__row{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:14px 0;border-bottom:1px solid #e6e6e6}
+.receipt__row>div{display:flex;flex-direction:column;gap:4px}
+.receipt__k{font-size:18px;font-weight:400}
+.receipt__link{color:#ff5a5f;font-size:16px;white-space:nowrap}
+.receipt__pay{font-size:13px;font-weight:600;color:#b45309}.receipt__pay.is-paid{color:#15803d}
+.receipt__row--code{align-items:center}
+.receipt__code{font-size:18px;letter-spacing:.04em;font-weight:500}
+.receipt__foot{margin:12px 0 0}
+.receipt__actions{display:flex;gap:10px;margin-top:18px}
+.receipt__actions .ui-button{flex:1}
+@media print{
+  body.receipt-open #root{display:none!important}
+  .receipt-overlay{position:static;background:none;padding:0;display:block;overflow:visible}
+  .receipt{box-shadow:none;border-radius:0;width:100%;max-width:520px;margin:0 auto;padding:0}
+  .receipt__actions{display:none}
+  @page{margin:14mm}
+}

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { aapi, fmtDateTime, STATUS, SOURCE } from './adminApi.js';
 import ManualBooking from './ManualBooking.jsx';
+import Receipt from '../components/Receipt.jsx';
 import { fmtDate, vnd } from '../api.js';
 import { useAuth } from './auth.jsx';
 import Pager from './Pager.jsx';
@@ -24,6 +25,7 @@ export default function Bookings() {
   const [busyId, setBusyId] = useState(null);
   const [refundFor, setRefundFor] = useState(null);
   const [adding, setAdding] = useState(false);
+  const [receipt, setReceipt] = useState(null);
 
   const seq = useRef(0);
   const load = useCallback(() => {
@@ -100,6 +102,7 @@ export default function Bookings() {
                     {b.refund?.status === 'rejected' && b.status !== 'cancelled' && <div className="muted small">Hoàn tiền bị từ chối: {b.refund.note}</div>}</td>
                   <td>
                     <div className="row">
+                      {b.status !== 'cancelled' && <button className="ui-button ui-button--ghost btn-sm" onClick={() => setReceipt(b)}>Biên nhận</button>}
                       {b.status === 'pending' && <button className="ui-button ui-button--primary btn-sm" disabled={busyId === b.id} onClick={() => act(b, 'confirmed')}>Xác nhận</button>}
                       {b.status !== 'cancelled' && !b.paid && <button className="ui-button ui-button--secondary btn-sm" disabled={busyId === b.id} onClick={() => pay(b, true, `Xác nhận đã thu tiền đơn ${b.code} (${vnd(b.totalPrice)})?`)}>Đã thanh toán</button>}
                       {isAdmin && b.paid && b.status !== 'cancelled' && <button className="ui-button ui-button--ghost btn-sm" disabled={busyId === b.id} onClick={() => pay(b, false, `Bỏ đánh dấu thanh toán đơn ${b.code}?`)}>Bỏ thanh toán</button>}
@@ -119,6 +122,7 @@ export default function Bookings() {
           </table>
         </div>
       )}
+      {receipt && <Receipt booking={receipt} onClose={() => setReceipt(null)} />}
       {adding && <ManualBooking onClose={() => setAdding(false)} onSaved={load} />}
       {data && <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={setPage} />}
       {refundFor && <RefundModal mode="request" isAdmin={isAdmin} total={refundFor.totalPrice}

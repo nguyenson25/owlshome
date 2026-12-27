@@ -63,7 +63,7 @@ const bookingDto = (b) => ({
   paid: !!b.paid_at,
   refund: b.refund_status ? { status: b.refund_status, amount: b.refund_amount, note: b.refund_note || undefined } : undefined,
   canOrderDrinks: b.status === 'confirmed' && b.check_in <= today() && b.check_out >= today(),
-  room: b.room_name ? { name: b.room_name, slug: b.room_slug, imageUrl: b.room_image } : undefined,
+  room: b.room_name ? { name: b.room_name, slug: b.room_slug, imageUrl: b.room_image, location: b.room_location } : undefined,
 });
 // pg trả DATE thành Date theo múi giờ server; ép về chuỗi YYYY-MM-DD
 import pg from 'pg';
@@ -124,7 +124,8 @@ app.get('/api/rooms/:slug', wrap(async (req, res) => {
   const booked = busy.rows.map((b) => ({ checkIn: b.check_in, checkOut: b.check_out }));
   for (const d of days.rows) if (d.blocked) booked.push({ checkIn: d.day, checkOut: addDay(d.day, 1) });
   const prices = {}; for (const d of days.rows) if (d.price) prices[d.day] = d.price;
-  res.json({ ...roomDto(rows[0]), booked, prices });
+  const gal = await pool.query('SELECT url FROM room_images WHERE room_id=$1 ORDER BY sort_order, id', [rows[0].id]);
+  res.json({ ...roomDto(rows[0]), images: [rows[0].image_url, ...gal.rows.map((g) => g.url)], booked, prices });
 }));
 
 const bookingSchema = z.object({
@@ -163,7 +164,7 @@ app.post('/api/bookings', bookLimit, wrap(async (req, res) => {
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
       [code, room.id, d.checkIn, d.checkOut, d.guests, d.guestName, normPhone(d.phone),
        d.email || null, d.note || null, qt.total]);
-    res.status(201).json({ ...bookingDto({ ...rows[0], room_name: room.name, room_slug: room.slug, room_image: room.image_url }) });
+    res.status(201).json({ ...bookingDto({ ...rows[0], room_name: room.name, room_slug: room.slug, room_image: room.image_url, room_location: room.location }) });
   } catch (e) {
     if (e.code === '23P01') return res.status(409).json({ error: 'Phòng đã có người đặt trong khoảng ngày này' });
     throw e;
@@ -176,7 +177,7 @@ const findBooking = async (code, phone) => {
   return findBookingRow(code, phone);
 };
 const findBookingRow = async (code, phone) => (await pool.query(
-  `SELECT b.*, r.name room_name, r.slug room_slug, r.image_url room_image,
+  `SELECT b.*, r.name room_name, r.slug room_slug, r.image_url room_image, r.location room_location,
           rf.status refund_status, rf.amount refund_amount, rf.decision_note refund_note
    FROM bookings b JOIN rooms r ON r.id=b.room_id
    LEFT JOIN LATERAL (SELECT * FROM refunds f WHERE f.booking_id=b.id ORDER BY f.id DESC LIMIT 1) rf ON true

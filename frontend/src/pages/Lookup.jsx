@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import Receipt from '../components/Receipt.jsx';
 import { Link } from 'react-router-dom';
 import { api, vnd, fmtDate } from '../api.js';
 
@@ -11,6 +12,7 @@ export default function Lookup() {
   const [err, setErr] = useState('');
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
+  const [showReceipt, setShowReceipt] = useState(false);
 
   const run = (fn, after) => async (e) => {
     e?.preventDefault?.(); setErr(''); setMsg(''); setBusy(true);
@@ -55,6 +57,8 @@ export default function Lookup() {
             <div><dt>Số đêm</dt><dd>{b.nights}</dd></div>
             <div><dt>Tổng dự kiến</dt><dd>{vnd(b.totalPrice)}</dd></div>
           </dl>
+          {b.status !== 'cancelled' && <button className="ui-button ui-button--secondary" onClick={() => setShowReceipt(true)}>Xem biên nhận</button>}
+          {showReceipt && <Receipt booking={b} onClose={() => setShowReceipt(false)} />}
           {msg && <p className="notice notice--ok">{msg}</p>}
           {b.status === 'pending' && <p className="notice">Đang chờ nhân viên xác nhận.{b.holdUntil && <> Phòng được giữ đến <strong>{new Date(b.holdUntil).toLocaleString('vi-VN')}</strong>, quá hạn đơn sẽ tự hủy.</>}</p>}
           {b.status === 'cancelled' && b.cancelReason === 'expired' && <p className="notice notice--danger">Đơn đã tự hủy do quá hạn chờ xác nhận. Bạn có thể đặt lại hoặc liên hệ nhân viên.</p>}
