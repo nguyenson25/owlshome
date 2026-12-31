@@ -1,0 +1,40 @@
+# HTTPS (Let's Encrypt) cho môi trường chạy thật. Dùng chồng lên file gốc:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+# Cần: DOMAIN là tên miền thật đã trỏ về IP máy chủ, mở cổng 80 và 443, và ACME_EMAIL trong .env.
+# Khi phát triển trên máy cá nhân cứ chạy `docker compose up` như cũ (HTTP, không cần file này).
+services:
+  traefik:
+    # `command` được thay thế hoàn toàn nên phải liệt kê lại đủ các tùy chọn của file gốc
+    command:
+      - --providers.docker=true
+      - --providers.docker.exposedbydefault=false
+      - --providers.docker.network=owls_edge
+      - --entrypoints.web.address=:80
+      - --entrypoints.websecure.address=:443
+      # http -> https
+      - --entrypoints.web.http.redirections.entrypoint.to=websecure
+      - --entrypoints.web.http.redirections.entrypoint.scheme=https
+      # Let's Encrypt: tự cấp và tự gia hạn, chứng chỉ lưu ở volume `letsencrypt`
+      - --certificatesresolvers.le.acme.email=${ACME_EMAIL:?Hãy đặt ACME_EMAIL trong .env}
+      - --certificatesresolvers.le.acme.storage=/letsencrypt/acme.json
+      - --certificatesresolvers.le.acme.httpchallenge.entrypoint=web
+      - --accesslog=true
+    ports:
+      - "${HTTPS_PORT:-443}:443"
+    volumes:
+      - letsencrypt:/letsencrypt
+
+  frontend:
+    labels:
+      - traefik.http.routers.fe.entrypoints=websecure
+      - traefik.http.routers.fe.tls=true
+      - traefik.http.routers.fe.tls.certresolver=le
+
+  backend:
+    labels:
+      - traefik.http.routers.be.entrypoints=websecure
+      - traefik.http.routers.be.tls=true
+      - traefik.http.routers.be.tls.certresolver=le
+
+volumes:
+  letsencrypt:

@@ -19,6 +19,13 @@ docker compose up -d --build
 - API: http://localhost/api/health  (Traefik, `PathPrefix(/api)` → backend)
 - Postgres chỉ nằm trong network `internal`, không public ra ngoài. Schema + dữ liệu mẫu tự chạy khi backend khởi động.
 
+## HTTPS (Let's Encrypt)
+Chạy thật với tên miền riêng: đặt `DOMAIN` (tên miền đã trỏ về máy chủ) và `ACME_EMAIL` trong `.env`, mở cổng 80 và 443, rồi chạy:
+```bash
+docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+```
+Traefik tự cấp và gia hạn chứng chỉ (lưu ở volume `letsencrypt`), tự chuyển HTTP sang HTTPS. Khi phát triển trên máy cá nhân vẫn dùng `docker compose up` như cũ.
+
 ## Trang quản trị
 Vào http://localhost/admin. Tài khoản admin đầu tiên được tạo từ `ADMIN_USERNAME` / `ADMIN_PASSWORD` trong `.env` (chỉ khi bảng `users` còn trống); `JWT_SECRET` là bắt buộc (`openssl rand -hex 32`).
 
